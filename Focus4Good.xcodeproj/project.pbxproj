@@ -11,6 +11,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		5D1A2ABB30C0348D0043B51D /* Focus4Good.xcodeproj */ = {isa = PBXFileReference; lastKnownFileType = "wrapper.pb-project"; path = Focus4Good.xcodeproj; sourceTree = "<group>"; };
 		5D6225772F6C8B5A00F7DAD1 /* Focus4Good.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Focus4Good.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
@@ -34,6 +35,11 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
+		5D1A2ABC30C0348D0043B51D /* Products */ = {
+			isa = PBXGroup;
+			name = Products;
+			sourceTree = "<group>";
+		};
 		5D3E20F52F9BBD9D00936CFF /* Frameworks */ = {
 			isa = PBXGroup;
 			children = (
@@ -114,6 +120,12 @@
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 5D6225782F6C8B5A00F7DAD1 /* Products */;
 			projectDirPath = "";
+			projectReferences = (
+				{
+					ProductGroup = 5D1A2ABC30C0348D0043B51D /* Products */;
+					ProjectRef = 5D1A2ABB30C0348D0043B51D /* Focus4Good.xcodeproj */;
+				},
+			);
 			projectRoot = "";
 			targets = (
 				5D6225762F6C8B5A00F7DAD1 /* Focus4Good */,
