@@ -52,22 +52,20 @@ class NotificationManager {
             content.subtitle = "⚠️ High Priority"
         }
         
-        // Create date components for trigger
+        // Create date components for trigger (combine date + time before subtracting 5 mins)
+        let cal = Calendar.current
         let taskDate = task.scheduledDate ?? Date()
-        var dateComponents = Calendar.current.dateComponents(
-            [.year, .month, .day],
-            from: taskDate
+        var combinedComponents = cal.dateComponents([.year, .month, .day], from: taskDate)
+        let rawTimeComponents = cal.dateComponents([.hour, .minute], from: scheduledTime)
+        combinedComponents.hour = rawTimeComponents.hour
+        combinedComponents.minute = rawTimeComponents.minute
+
+        let combinedDate = cal.date(from: combinedComponents) ?? scheduledTime
+        let notificationDate = cal.date(byAdding: .minute, value: -5, to: combinedDate) ?? combinedDate
+        let dateComponents = cal.dateComponents(
+            [.year, .month, .day, .hour, .minute],
+            from: notificationDate
         )
-        
-        // Subtract 5 mins from scheduledTime
-        let notificationTime = Calendar.current.date(byAdding: .minute, value: -5, to: scheduledTime) ?? scheduledTime
-        let timeComponents = Calendar.current.dateComponents(
-            [.hour, .minute],
-            from: notificationTime
-        )
-        
-        dateComponents.hour = timeComponents.hour
-        dateComponents.minute = timeComponents.minute
         
         // Check if task is for repeat type
         if task.repeatType != .never {
@@ -107,6 +105,7 @@ class NotificationManager {
         case .weekly:
             triggerComponents.year = nil
             triggerComponents.month = nil
+            triggerComponents.day = nil
             let weekday = Calendar.current.component(.weekday, from: task.scheduledDate ?? Date())
             triggerComponents.weekday = weekday
             

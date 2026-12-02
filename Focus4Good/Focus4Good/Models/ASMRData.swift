@@ -67,7 +67,7 @@ struct ASMRData {
             placeholderColorHex: "5856D6",
             sounds: [
                 AsmrSound(name: "Brown Noise for Sleep", description: "Deep masking", category: "Noise", audioUrl: "", imageUrl: "brown_noise_for_sleep", durationSeconds: 600),
-                AsmrSound(name: "Pink Noise", description: "Gentle masking", category: "Noise", audioUrl: "", imageUrl: "pink_noise_for_sleep", durationSeconds: 600),
+                AsmrSound(name: "Pink Noise", description: "Gentle masking", category: "Noise", audioUrl: "", imageUrl: "pink_noise_for_sleep", durationSeconds: 600, uniqueKey: "Pink Noise Sleep"),
                 AsmrSound(name: "Heavy Rain", description: "Continuous downpour", category: "Nature", audioUrl: "", imageUrl: "heavy_rain", durationSeconds: 600),
                 AsmrSound(name: "Fan Noise", description: "Steady mechanical hum", category: "Ambient", audioUrl: "", imageUrl: "fan_noise", durationSeconds: 600),
                 AsmrSound(name: "Ocean at Night", description: "Dark and rhythmic", category: "Nature", audioUrl: "", imageUrl: "ocean_at_night", durationSeconds: 600),

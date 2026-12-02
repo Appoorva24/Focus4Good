@@ -54,7 +54,8 @@ class CommunityStore {
 
     // MARK: - Fetch
     func fetchCommunities() async {
-        isLoading = false
+        isLoading = true
+        defer { isLoading = false }
         do {
             let fetched: [Community] = try await client
                 .from("communities")
@@ -71,11 +72,11 @@ class CommunityStore {
             if error is CancellationError { return }
             print("❌ fetchCommunities error: \(error)")
         }
-        isLoading = false
     }
 
     func fetchCommunityCategories() async {
-        isLoading = false
+        isLoading = true
+        defer { isLoading = false }
         do {
             let fetched: [CommunityCategory] = try await client
                 .from("community_categories")
@@ -87,7 +88,6 @@ class CommunityStore {
             if error is CancellationError { return }
             print("❌ fetchCommunityCategories error: \(error)")
         }
-        isLoading = false
     }
 
     func fetchMembers(communityId: UUID) async {
@@ -423,7 +423,7 @@ class CommunityStore {
     /// Recompute the member count from the actual members array and sync to DB.
     func syncMemberCount(for communityId: UUID) async {
         let actualCount = communityMembers.filter {
-            $0.communityId == communityId && ($0.role == "member" || $0.role == "admin")
+            $0.communityId == communityId && ($0.role == "owner" || $0.role == "member" || $0.role == "admin")
         }.count
         
         if let index = communities.firstIndex(where: { $0.id == communityId }) {

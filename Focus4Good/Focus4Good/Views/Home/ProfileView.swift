@@ -357,7 +357,10 @@ struct EditProfileView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Save") {
                         Task {
-                            await userStore.updateProfile(fullName: fullName, profileImageUrl: nil)
+                            await userStore.updateProfile(
+                                fullName: fullName,
+                                profileImageUrl: userStore.currentUser?.profileImageUrl
+                            )
                         }
                         dismiss()
                     }

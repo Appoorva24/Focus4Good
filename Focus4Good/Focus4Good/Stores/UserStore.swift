@@ -183,13 +183,13 @@ class UserStore {
         errorMessage = nil
         isMfaRequired = false
         // Clear ALL cached store data
-        TaskStore.shared.tasks = []
-        TaskStore.shared.categories = []
-        TaskStore.shared.taskCompletions = [:]
+        TaskStore.shared.clearData()
         ProgressStore.shared.clearData()
         CommunityStore.shared.clearData()
         CalmCentreStore.shared.clearData()
         VolunteerStore.shared.clearData()
+        UserDefaults.standard.removeObject(forKey: "unlockedBadgeIds")
+        UserDefaults.standard.removeObject(forKey: "deep_focus_favourite")
         // Cancel pending notifications
         NotificationManager.shared.cancelAllNotifications()
     }

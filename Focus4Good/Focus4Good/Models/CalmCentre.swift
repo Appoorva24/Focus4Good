@@ -66,8 +66,8 @@ struct AsmrSound: Identifiable, Codable, Hashable {
     var imageUrl: String
     var durationSeconds: Int
 
-    init(name: String, description: String, category: String, audioUrl: String, imageUrl: String, durationSeconds: Int) {
-        self.id = AsmrSound.stableId(for: name)
+    init(name: String, description: String, category: String, audioUrl: String, imageUrl: String, durationSeconds: Int, uniqueKey: String? = nil) {
+        self.id = AsmrSound.stableId(for: uniqueKey ?? name)
         self.name = name
         self.description = description
         self.category = category
@@ -172,15 +172,8 @@ struct BrainDumpEntry: Identifiable, Codable, Hashable {
         self.content = (try? container.decode(String.self, forKey: .content)) ?? ""
         self.pointsEarned = (try? container.decode(Int.self, forKey: .pointsEarned)) ?? 0
 
-        // Handle date decoding gracefully (ISO8601 or string fallback)
-        if let date = try? container.decode(Date.self, forKey: .createdAt) {
-            self.createdAt = date
-        } else if let dateStr = try? container.decode(String.self, forKey: .createdAt),
-                  let parsedDate = ISO8601DateFormatter().date(from: dateStr) {
-            self.createdAt = parsedDate
-        } else {
-            self.createdAt = Date()
-        }
+        // Handle date decoding gracefully using shared SupabaseDateCoding
+        self.createdAt = SupabaseDateCoding.flexDecode(from: container, key: .createdAt) ?? Date()
 
         // Handle Postgres bytea \x hex-encoded string or base64 or raw Data
         if let rawString = try? container.decodeIfPresent(String.self, forKey: .drawingData) {

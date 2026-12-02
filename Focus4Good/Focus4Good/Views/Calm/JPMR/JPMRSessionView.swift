@@ -115,6 +115,7 @@ private let prepDuration  = 20
 struct JPMRSessionView: View {
 
     @Environment(CalmCentreStore.self) private var store
+    @Environment(UserStore.self) private var userStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedGroups: Set<Int> = [11, 9, 7, 6, 5, 1]
@@ -129,8 +130,6 @@ struct JPMRSessionView: View {
     @State private var ringProgress: CGFloat = 0.0
     @State private var phaseStartTime: Date? = nil
     @State private var elapsedPauseTime: TimeInterval = 0.0
-
-    private let userId = UUID()
 
     private var activeSteps: [MuscleStep] {
         activeGroupsSorted.compactMap { groupNum in
@@ -641,8 +640,10 @@ struct JPMRSessionView: View {
 
         // JPMRAudioService.shared.speakCompletion(groupCount: selectedGroups.count)
 
-        Task {
-            await store.logJpmrSession(userId: userId, durationSeconds: elapsedSeconds)
+        if let userId = userStore.currentUser?.id {
+            Task {
+                await store.logJpmrSession(userId: userId, durationSeconds: elapsedSeconds)
+            }
         }
 
         showCompletion = true
@@ -653,5 +654,6 @@ struct JPMRSessionView: View {
     NavigationStack {
         JPMRSessionView()
             .environment(CalmCentreStore.shared)
+            .environment(UserStore.shared)
     }
 }
