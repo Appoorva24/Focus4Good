@@ -6,6 +6,8 @@ struct BraindumpHomeView: View {
     @Environment(UserStore.self) private var userStore
     @Environment(CalmCentreStore.self) private var store
 
+    @State private var entryToSort: BrainDumpEntry?
+
     private var currentUserId: UUID {
         userStore.currentUser?.id ?? DummyData.currentUser.id
     }
@@ -48,6 +50,9 @@ struct BraindumpHomeView: View {
         }
         .refreshable {
             await store.fetchBrainDumpEntries(userId: currentUserId)
+        }
+        .sheet(item: $entryToSort) { entry in
+            BraindumpSortSheet(entryText: entry.content, entryTitle: entry.title)
         }
     }
 
@@ -154,6 +159,27 @@ struct BraindumpHomeView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            if !entry.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Spacer(minLength: 8)
+
+                Button {
+                    entryToSort = entry
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "sparkles")
+                            .font(.caption2.weight(.semibold))
+                        Text("Sort")
+                            .font(.caption.weight(.semibold))
+                    }
+                    .foregroundStyle(AppTheme.orange)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(AppTheme.orange.opacity(0.12)))
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Sort thoughts")
             }
         }
         .padding(.vertical, 4)
