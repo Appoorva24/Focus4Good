@@ -20,7 +20,7 @@ import Observation
 
 @Observable
 @MainActor
-final class ASMRAudioService{
+final class ASMRAudioService: NSObject, AVAudioPlayerDelegate {
 
 
     //prevents two different sounds from playing at the same time
@@ -30,7 +30,9 @@ final class ASMRAudioService{
     private(set) var isPlaying = false
     private(set) var currentSoundName: String?
 
-    private init() {}
+    private override init() {
+        super.init()
+    }
 
 
     // Whether the given sound is already loaded (playing or paused).
@@ -59,6 +61,7 @@ final class ASMRAudioService{
         //starting the player
         do {
             audioPlayer = try AVAudioPlayer(contentsOf: url)
+            audioPlayer?.delegate = self
             audioPlayer?.numberOfLoops = 0  // Play once (timer controls end)
             audioPlayer?.volume = 0.5
             audioPlayer?.prepareToPlay()
@@ -113,5 +116,13 @@ final class ASMRAudioService{
 
     func setVolume(_ volume: Float) {
         audioPlayer?.volume = volume
+    }
+
+    // MARK: - AVAudioPlayerDelegate
+
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in
+            self.isPlaying = false
+        }
     }
 }

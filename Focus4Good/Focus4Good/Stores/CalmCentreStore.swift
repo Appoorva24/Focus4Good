@@ -353,9 +353,12 @@ class CalmCentreStore {
         guidedMeditationSessions.removeAll()
         asmrSounds.removeAll()
         favouriteAsmrSoundIds.removeAll()
+        recentAsmrSounds.removeAll()
         brainDumpFolders.removeAll()
         brainDumpEntries.removeAll()
         activeAsmrSound = nil
         errorMessage = nil
+        UserDefaults.standard.removeObject(forKey: "favourite_asmr_sound_ids")
+        UserDefaults.standard.removeObject(forKey: "recent_asmr_sounds")
     }
 }

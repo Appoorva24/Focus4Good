@@ -161,9 +161,10 @@ struct MainTabView: View {
                 Tab("Calm", systemImage: "figure.mind.and.body", value: .calm) {
                     CalmCentreView()
                 }
-                Tab("Community", systemImage: "person.3.fill", value: .community) {
-                    CommunityHome()
-                }
+                // Temporarily hidden — uncomment to re-enable the Community tab
+                // Tab("Community", systemImage: "person.3.fill", value: .community) {
+                //     CommunityHome()
+                // }
                 Tab("Progress", systemImage: "chart.bar.fill", value: .progress) {
                     ProgressTrackerView()
                 }

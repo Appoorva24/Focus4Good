@@ -42,6 +42,7 @@ final class SpeechRecognizer {
         request = nil
         task = nil
         isListening = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
 
@@ -98,6 +99,11 @@ final class SpeechRecognizer {
         // Step 3: Now the session is active — outputFormat returns a valid sample rate.
         let inputNode = engine.inputNode
         let recordingFormat = inputNode.outputFormat(forBus: 0)
+        guard recordingFormat.sampleRate > 0, recordingFormat.channelCount > 0 else {
+            errorMessage = "Audio input is currently unavailable. Please try again."
+            stopListening()
+            return
+        }
         inputNode.installTap(onBus: 0, bufferSize: 1024, format: recordingFormat) { buffer, _ in
             req.append(buffer)
         }

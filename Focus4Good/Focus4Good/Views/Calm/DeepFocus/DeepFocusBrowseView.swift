@@ -5,6 +5,7 @@ import SwiftUI
 struct DeepFocusBrowseView: View {
 
     @Environment(CalmCentreStore.self) private var store
+    @Environment(UserStore.self) private var userStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var isPlaying = false
@@ -20,7 +21,6 @@ struct DeepFocusBrowseView: View {
     @State private var seekTime: TimeInterval = 0
 
     private static let favouriteKey = "deep_focus_favourite"
-    private let userId = UUID()
     private var audio: DeepFocusAudioService { DeepFocusAudioService.shared }
 
     private var remaining: TimeInterval {
@@ -84,6 +84,7 @@ struct DeepFocusBrowseView: View {
         }
         .onDisappear {
             stopTimer()
+            audio.onFinished = nil
             audio.stop()
         }
     }
@@ -350,17 +351,21 @@ struct DeepFocusBrowseView: View {
     }
 
     private func completeSession() {
+        guard !showCompletion else { return }
         stopTimer()
+        audio.onFinished = nil
         audio.stop()
         isPlaying = false
         hasStarted = false
 
-        Task {
-            await store.logGuidedMeditationSession(
-                userId: userId,
-                meditationName: "Creating Mental Space",
-                durationSeconds: Int(totalDuration)
-            )
+        if let userId = userStore.currentUser?.id {
+            Task {
+                await store.logGuidedMeditationSession(
+                    userId: userId,
+                    meditationName: "Creating Mental Space",
+                    durationSeconds: Int(totalDuration)
+                )
+            }
         }
 
         showCompletion = true
@@ -371,5 +376,6 @@ struct DeepFocusBrowseView: View {
     NavigationStack {
         DeepFocusBrowseView()
             .environment(CalmCentreStore.shared)
+            .environment(UserStore.shared)
     }
 }

@@ -150,7 +150,8 @@ class TaskStore {
     
     // MARK: - Fetch Tasks from Supabase
     func fetchTasks(userId: UUID) async {
-        isLoading = false
+        isLoading = true
+        defer { isLoading = false }
         do {
             let fetched: [UserTask] = try await client
                 .from("tasks")
@@ -176,7 +177,16 @@ class TaskStore {
             // Auth bypassed or offline — preserve local tasks
             print("⚠️ fetchTasks: \(error.localizedDescription), using \(tasks.count) local tasks")
         }
-        isLoading = false
+    }
+
+    // MARK: - Clear (called on sign-out)
+    func clearData() {
+        tasks = []
+        categories = []
+        taskCompletions = [:]
+        errorMessage = nil
+        UserDefaults.standard.removeObject(forKey: tasksCacheKey)
+        UserDefaults.standard.removeObject(forKey: completionsCacheKey)
     }
     
     // MARK: - Add Task

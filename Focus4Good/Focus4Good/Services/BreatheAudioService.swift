@@ -84,6 +84,9 @@ class BreatheAudioService: NSObject, AVSpeechSynthesizerDelegate {
     func stopAll() {
         onSpeechFinished = nil
         synthesizer.stopSpeaking(at: .immediate)
+        try? AVAudioSession.sharedInstance().setActive(
+            false, options: .notifyOthersOnDeactivation
+        )
     }
 
     func pauseAll() {

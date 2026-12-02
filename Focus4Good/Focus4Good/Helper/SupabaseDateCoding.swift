@@ -57,6 +57,20 @@ enum SupabaseDateCoding {
         return f
     }()
 
+    private static let timestamptzSpaceShortOffset: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm:ssx"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f
+    }()
+
+    private static let timestamptzSpaceMicroShortOffset: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSSSSSx"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f
+    }()
+
     // MARK: - Decode
 
     /// Try every possible date format Supabase might return.
@@ -80,6 +94,8 @@ enum SupabaseDateCoding {
         if let d = timeOnly.date(from: str) { return d }
         if let d = timestamptzSpace.date(from: str) { return d }
         if let d = timestamptzSpaceMicro.date(from: str) { return d }
+        if let d = timestamptzSpaceShortOffset.date(from: str) { return d }
+        if let d = timestamptzSpaceMicroShortOffset.date(from: str) { return d }
 
         print("⚠️ SupabaseDateCoding: could not parse \"\(str)\" for key: \(key.stringValue)")
         return nil
