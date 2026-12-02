@@ -17,6 +17,12 @@ struct AddCommunityView: View {
     @State private var selectedItem: PhotosPickerItem?
     @State private var showCamera = false
     @State private var showPhotoPicker = false
+    
+    @State private var profileImage: Image?
+    @State private var profileImageData: Data?
+    @State private var profileSelectedItem: PhotosPickerItem?
+    @State private var showProfileCamera = false
+    @State private var showProfilePhotoPicker = false
 
     @State private var isSubmitting = false
     @State private var errorMessage: String?
@@ -24,61 +30,68 @@ struct AddCommunityView: View {
 
     var body: some View {
         NavigationStack {
-            VStack {
-                // MARK: Cover Photo Section
+            ZStack {
+                AppTheme.pageGradient.ignoresSafeArea()
+
                 VStack {
-                    if let coverImage {
-                        coverImage
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 100, height: 100)
-                            .clipShape(Circle())
-                            .padding()
-                    } else {
-                        Image("personimage")
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 100, height: 100)
-                            .clipShape(Circle())
-                            .padding()
-                    }
-
+                // MARK: Cover Photo Section
+                ZStack(alignment: .bottomLeading) {
                     Menu {
-                        Button {
-                            showCamera = true
-                        } label: {
-                            Label("Camera", systemImage: "camera")
-                        }
-
-                        Button {
-                            showPhotoPicker = true
-                        } label: {
-                            Label("Photo Library", systemImage: "photo.on.rectangle")
-                        }
+                        Button { showCamera = true } label: { Label("Camera", systemImage: "camera") }
+                        Button { showPhotoPicker = true } label: { Label("Photo Library", systemImage: "photo.on.rectangle") }
                     } label: {
-                        Text(coverImage == nil ? "Add Cover Photo" : "Change Photo")
-                            .foregroundStyle(AppTheme.orange)
+                        ZStack {
+                            if let coverImage {
+                                coverImage.resizable().scaledToFill().frame(height: 160).frame(maxWidth: .infinity).clipShape(RoundedRectangle(cornerRadius: 16)).overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.black.opacity(0.1), lineWidth: 1))
+                            } else {
+                                RoundedRectangle(cornerRadius: 16).fill(AppTheme.orange.opacity(0.08)).frame(height: 160).frame(maxWidth: .infinity).overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(style: StrokeStyle(lineWidth: 1.5, dash: [8])).foregroundColor(AppTheme.orange.opacity(0.5)))
+                                VStack(spacing: 12) {
+                                    Image(systemName: "photo.badge.plus").font(.system(size: 40)).foregroundStyle(AppTheme.orange)
+                                    Text(coverImage == nil ? "Add Cover Photo" : "Change Photo").font(.headline).foregroundStyle(AppTheme.orange)
+                                }
+                            }
+                        }
                     }
+                    
+                    Menu {
+                        Button { showProfileCamera = true } label: { Label("Camera", systemImage: "camera") }
+                        Button { showProfilePhotoPicker = true } label: { Label("Photo Library", systemImage: "photo.on.rectangle") }
+                    } label: {
+                        ZStack {
+                            Circle().fill(AppTheme.cardBg).frame(width: 80, height: 80).shadow(color: .black.opacity(0.1), radius: 5, x: 0, y: 2)
+                            if let profileImage {
+                                profileImage.resizable().scaledToFill().frame(width: 72, height: 72).clipShape(Circle())
+                            } else {
+                                Image(systemName: "camera.circle.fill").resizable().foregroundStyle(AppTheme.orange, AppTheme.orange.opacity(0.2)).frame(width: 72, height: 72)
+                            }
+                        }
+                    }
+                    .padding(.leading, 16)
+                    .offset(y: 40)
                 }
+                .padding(.horizontal)
+                .padding(.top, 16)
+                .padding(.bottom, 48)
 
                 // MARK: Form Fields
                 VStack(spacing: 0) {
                     HStack {
                         Text("Name")
                             .font(.headline)
-                            .foregroundStyle(Color.primary)
+                            .foregroundStyle(AppTheme.warmTextPrimary)
 
                         Spacer()
 
                         TextField("Community Name", text: $nameOfCommunity)
                             .multilineTextAlignment(.trailing)
-                            .foregroundStyle(.gray)
+                            .foregroundStyle(AppTheme.warmTextPrimary)
                     }
                     .padding()
                     Divider()
 
                     HStack {
                         Text("Category").font(.headline)
+                            .foregroundStyle(AppTheme.warmTextPrimary)
                         Spacer()
                         Menu {
                             Button("Hyperactivity") { category = "Hyperactivity" }
@@ -91,10 +104,10 @@ struct AddCommunityView: View {
                         } label: {
                             HStack(spacing: 4) {
                                 Text(category.isEmpty ? "Select" : category)
-                                    .foregroundStyle(category.isEmpty ? .gray : .primary)
+                                    .foregroundStyle(category.isEmpty ? AppTheme.warmTextSecondary : AppTheme.warmTextPrimary)
                                 Image(systemName: "chevron.up.chevron.down")
                                     .font(.caption)
-                                    .foregroundStyle(.gray)
+                                    .foregroundStyle(AppTheme.warmTextSecondary)
                             }
                         }
                     }
@@ -108,11 +121,11 @@ struct AddCommunityView: View {
                     }
                     .padding()
                 }
-                .background(Color(.systemGray6))
+                .background(AppTheme.cardBg)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14)
-                        .stroke(Color.white.opacity(1.0), lineWidth: 1)
+                        .stroke(AppTheme.orange.opacity(0.1), lineWidth: 1)
                 )
                 .padding(.horizontal)
 
@@ -121,17 +134,17 @@ struct AddCommunityView: View {
                         Toggle(isOn: $isPrivate) {
                             Text("Private Community")
                                 .font(.headline)
-                                .foregroundStyle(Color.primary)
+                                .foregroundStyle(AppTheme.warmTextPrimary)
                         }
                         Spacer()
                     }
                     .padding()
                 }
-                .background(Color(.systemGray6))
+                .background(AppTheme.cardBg)
                 .clipShape(RoundedRectangle(cornerRadius: 14))
                 .overlay(
                     RoundedRectangle(cornerRadius: 14)
-                        .stroke(Color.white.opacity(1.0), lineWidth: 1)
+                        .stroke(AppTheme.orange.opacity(0.1), lineWidth: 1)
                 )
                 .padding(.horizontal)
 
@@ -153,28 +166,40 @@ struct AddCommunityView: View {
                                 return
                             }
                         }
+                        var uploadedProfileUrl: String?
+                        if let profileData = profileImageData {
+                            let path = "communities/\(userId.uuidString)/profile_\(UUID().uuidString).jpg"
+                            uploadedProfileUrl = try? await communityStore.uploadImage(data: profileData, path: path)
+                        }
                         
-                        await communityStore.createCommunity(
-                            name: nameOfCommunity,
-                            description: description.isEmpty ? "A community about \(category.isEmpty ? "various topics" : category)." : description,
-                            categoryId: nil,
-                            isPrivate: isPrivate,
-                            userId: userId,
-                            coverImageUrl: uploadedCoverUrl
-                        )
-                        isSubmitting = false
-                        addCommunity = false
+                        do {
+                            try await communityStore.createCommunity(
+                                name: nameOfCommunity,
+                                description: description.isEmpty ? "A community about \(category.isEmpty ? "various topics" : category)." : description,
+                                categoryId: nil,
+                                isPrivate: isPrivate,
+                                userId: userId,
+                                coverImageUrl: uploadedCoverUrl,
+                                profileImageUrl: uploadedProfileUrl
+                            )
+                            isSubmitting = false
+                            addCommunity = false
+                        } catch {
+                            isSubmitting = false
+                            errorMessage = "Failed to create community: \(error.localizedDescription)"
+                            showErrorAlert = true
+                        }
                     }
                 } label: {
                     HStack {
                         if isSubmitting {
                             ProgressView()
-                                .tint(.primary)
+                                .tint(.white)
                                 .padding(.trailing, 8)
                         }
                         Text(isSubmitting ? "Creating..." : "Create Community")
                             .font(.headline)
-                            .foregroundStyle(Color.primary)
+                            .foregroundStyle(.white)
                     }
                     .frame(maxWidth: .infinity)
                     .frame(height: 40)
@@ -199,20 +224,26 @@ struct AddCommunityView: View {
                 }
             }
             .fullScreenCover(isPresented: $showCamera) {
-                CameraPickerView(image: $coverImage, imageData: $coverImageData)
-                    .ignoresSafeArea()
+                CameraPickerView(image: $coverImage, imageData: $coverImageData).ignoresSafeArea()
             }
-            .photosPicker(isPresented: $showPhotoPicker,
-                          selection: $selectedItem,
-                          matching: .images,
-                          photoLibrary: .shared())
+            .photosPicker(isPresented: $showPhotoPicker, selection: $selectedItem, matching: .images, photoLibrary: .shared())
             .onChange(of: selectedItem) { _, newItem in
                 Task {
-                    if let newItem,
-                       let data = try? await newItem.loadTransferable(type: Data.self),
-                       let uiImage = UIImage(data: data) {
+                    if let newItem, let data = try? await newItem.loadTransferable(type: Data.self), let uiImage = UIImage(data: data) {
                         coverImageData = data
                         coverImage = Image(uiImage: uiImage)
+                    }
+                }
+            }
+            .fullScreenCover(isPresented: $showProfileCamera) {
+                CameraPickerView(image: $profileImage, imageData: $profileImageData).ignoresSafeArea()
+            }
+            .photosPicker(isPresented: $showProfilePhotoPicker, selection: $profileSelectedItem, matching: .images, photoLibrary: .shared())
+            .onChange(of: profileSelectedItem) { _, newItem in
+                Task {
+                    if let newItem, let data = try? await newItem.loadTransferable(type: Data.self), let uiImage = UIImage(data: data) {
+                        profileImageData = data
+                        profileImage = Image(uiImage: uiImage)
                     }
                 }
             }
@@ -220,6 +251,7 @@ struct AddCommunityView: View {
                 Button("OK", role: .cancel) { }
             } message: {
                 Text(errorMessage ?? "An unknown error occurred.")
+            }
             }
         }
     }

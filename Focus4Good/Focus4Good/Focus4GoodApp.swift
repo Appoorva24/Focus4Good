@@ -45,7 +45,7 @@ struct Focus4GoodApp: App {
 
                 case .onboarding:
                     OnboardingView(onComplete: {
-                        appState = .auth
+                        appState = .app
                     })
 
                 case .auth:
@@ -78,6 +78,7 @@ struct Focus4GoodApp: App {
                 // Request notification permission on first launch
                 Task { _ = await NotificationManager.shared.requestPermission() }
             }
+            .preferredColorScheme(.light) // Force light mode
         }
         // ── Re-engagement notifications: schedule on background, cancel on active ──
         .onChange(of: scenePhase) { _, newPhase in
@@ -118,10 +119,8 @@ struct Focus4GoodApp: App {
         
         if !hasSeenOnboarding {
             appState = .onboarding
-        } else if userStore.isAuthenticated {
-            appState = .app
         } else {
-            appState = .auth
+            appState = userStore.isAuthenticated ? .app : .auth
         }
     }
 }
@@ -134,10 +133,33 @@ enum AppTab: Hashable {
 
 struct MainTabView: View {
     @Environment(UserStore.self) private var userStore
+    @Environment(VolunteerStore.self) private var volunteerStore
+    @Environment(CalmCentreStore.self) private var store
     @State private var selectedTab: AppTab = .home
+    
+    @AppStorage("unlockedBadgeIds") private var unlockedBadgeIdsRaw: String = "[]"
+    @State private var newlyUnlockedBadge: ImpactBadge? = nil
+    
+    private var unlockedIds: Set<String> {
+        get {
+            guard let data = unlockedBadgeIdsRaw.data(using: .utf8),
+                  let ids = try? JSONDecoder().decode(Set<String>.self, from: data) else { return [] }
+            return ids
+        }
+        nonmutating set {
+            if let data = try? JSONEncoder().encode(newValue),
+               let str = String(data: data, encoding: .utf8) {
+                unlockedBadgeIdsRaw = str
+            }
+        }
+    }
+
+    var audio = ASMRAudioService.shared
 
     var body: some View {
-        ZStack {
+        @Bindable var bindableStore = store
+        
+        ZStack(alignment: .bottom) {
             TabView(selection: $selectedTab) {
                 Tab("Home", systemImage: "house.fill", value: .home) {
                     HomeView()
@@ -153,7 +175,56 @@ struct MainTabView: View {
                 }
             }
             .tint(AppTheme.orange)
-
+            
+            let shouldShowMiniPlayer = audio.currentSoundName != nil && (audio.isPlaying || store.isInsideASMRSection)
+            
+            if shouldShowMiniPlayer {
+                ASMRMiniPlayerView()
+                    .padding(.bottom, 64) // Push above the tab bar
+            }
+        }
+        .animation(.easeInOut, value: audio.isPlaying)
+        .sheet(isPresented: $bindableStore.showGlobalASMRPlayer) {
+            if let activeSound = store.activeAsmrSound {
+                NavigationStack {
+                    ASMRPlayerView(sound: activeSound)
+                }
+            }
+        }
+        .onAppear { checkBadges() }
+        .onChange(of: userStore.totalPointsDonated) { _, _ in checkBadges() }
+        .onChange(of: userStore.donationHistory.count) { _, _ in checkBadges() }
+        .onChange(of: userStore.currentUser?.bestStreak) { _, _ in checkBadges() }
+        .onChange(of: volunteerStore.volunteerRegistrations.count) { _, _ in checkBadges() }
+        .alert("Badge Unlocked! 🏅", isPresented: .init(
+            get: { newlyUnlockedBadge != nil },
+            set: { if !$0 { newlyUnlockedBadge = nil } }
+        ), presenting: newlyUnlockedBadge) { _ in
+            Button("Awesome", role: .cancel) { }
+        } message: { badge in
+            Text("You just earned the '\(badge.title)' badge!\n\(badge.description)")
+        }
+    }
+    
+    private func checkBadges() {
+        var currentUnlocked = unlockedIds
+        
+        let totalDonated = userStore.totalPointsDonated
+        let donationCount = userStore.donationHistory.count
+        let bestStreak = userStore.currentUser?.bestStreak ?? 0
+        let eventsRegistered = volunteerStore.volunteerRegistrations.count
+        
+        for badge in ImpactBadge.allBadges {
+            if !currentUnlocked.contains(badge.id) {
+                if badge.isUnlocked(totalDonated: totalDonated, donationCount: donationCount, bestStreak: bestStreak, eventsRegistered: eventsRegistered) {
+                    // New badge unlocked!
+                    currentUnlocked.insert(badge.id)
+                    unlockedIds = currentUnlocked
+                    
+                    // Show popup (if multiple unlock at once, it just shows the last one in the loop for now, which is fine)
+                    newlyUnlockedBadge = badge
+                }
+            }
         }
     }
 }

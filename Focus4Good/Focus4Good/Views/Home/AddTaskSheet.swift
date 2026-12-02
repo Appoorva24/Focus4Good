@@ -14,18 +14,22 @@ struct AddTaskSheet: View {
     @State private var selectedTime = Date()
     @State private var repeatType: UserTask.RepeatType = .never
     @State private var estimatedDuration = 25
-    @State private var showRepeatPicker = false
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    TextField("Task Name", text: $title).font(.body)
-                } header: { Text("Task Name").textCase(nil) }
+            ZStack {
+                AppTheme.pageGradient.ignoresSafeArea()
+                
+                List {
+                    Section {
+                        TextField("Task Name", text: $title).font(.body).foregroundStyle(AppTheme.warmTextPrimary)
+                    } header: { Text("Task Name").foregroundStyle(AppTheme.warmTextPrimary).textCase(nil) }
+                    .listRowBackground(AppTheme.cardBg)
 
                 Section {
                     Toggle(isOn: $isDateEnabled.animation()) {
                         Label("Start Date", systemImage: "calendar")
+                            .foregroundStyle(AppTheme.warmTextPrimary)
                     }
                     .tint(AppTheme.orange)
 
@@ -37,6 +41,7 @@ struct AddTaskSheet: View {
 
                     Toggle(isOn: $isEndDateEnabled.animation()) {
                         Label("End Date", systemImage: "calendar.badge.clock")
+                            .foregroundStyle(AppTheme.warmTextPrimary)
                     }
                     .tint(AppTheme.orange)
 
@@ -48,6 +53,7 @@ struct AddTaskSheet: View {
 
                     Toggle(isOn: $isTimeEnabled.animation()) {
                         Label("Time", systemImage: "clock")
+                            .foregroundStyle(AppTheme.warmTextPrimary)
                     }
                     .tint(AppTheme.orange)
 
@@ -56,43 +62,57 @@ struct AddTaskSheet: View {
                             .datePickerStyle(.wheel)
                             .tint(AppTheme.orange)
                     }
-                } header: { Text("Date & Time").textCase(nil) }
+                } header: { Text("Date & Time").foregroundStyle(AppTheme.warmTextPrimary).textCase(nil) }
+                .listRowBackground(AppTheme.cardBg)
 
                 Section {
-                    pickerRow(icon: "arrow.2.circlepath", label: "Repeat", value: repeatType.displayName) {
-                        showRepeatPicker = true
+                    Menu {
+                        ForEach(UserTask.RepeatType.allCases, id: \.self) { type in
+                            Button(type.displayName) { repeatType = type }
+                        }
+                    } label: {
+                        HStack {
+                            Label("Repeat", systemImage: "arrow.2.circlepath").foregroundStyle(AppTheme.warmTextPrimary)
+                            Spacer()
+                            Text(repeatType.displayName).foregroundStyle(AppTheme.warmTextPrimary)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(AppTheme.warmTextSecondary)
+                        }
                     }
-                } header: { Text("Repeat").textCase(nil) }
+                } header: { Text("Repeat").foregroundStyle(AppTheme.warmTextPrimary).textCase(nil) }
+                .listRowBackground(AppTheme.cardBg)
 
                 Section {
                     HStack {
                         Label("Duration", systemImage: "timer")
-                            .foregroundStyle(AppTheme.textPrimary)
+                            .foregroundStyle(AppTheme.warmTextPrimary)
                         Spacer()
-                        Stepper("\(estimatedDuration) min", value: $estimatedDuration, in: 25...125, step: 25)
+                        Stepper("\(estimatedDuration) min", value: $estimatedDuration, in: 5...240, step: 5)
                             .fixedSize()
                     }
-                } header: { Text("More Options").textCase(nil) }
+                } header: { Text("More Options").foregroundStyle(AppTheme.warmTextPrimary).textCase(nil) }
+                .listRowBackground(AppTheme.cardBg)
             }
             .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
             .navigationTitle("Add Task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
-                    Button("Cancel") { dismiss() }.foregroundStyle(AppTheme.textSecondary)
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(AppTheme.orange)
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Save") { saveTask() }
-                        .font(.headline)
-                        .foregroundStyle(title.isEmpty ? AppTheme.textSecondary : AppTheme.orange)
-                        .disabled(title.isEmpty)
+                    Button { saveTask() } label: {
+                        Image(systemName: "checkmark")
+                            .fontWeight(.semibold)
+                            .foregroundStyle(title.isEmpty ? AppTheme.warmTextSecondary : AppTheme.orange)
+                    }
+                    .disabled(title.isEmpty)
                 }
             }
-            .confirmationDialog("Repeat", isPresented: $showRepeatPicker, titleVisibility: .visible) {
-                ForEach(UserTask.RepeatType.allCases, id: \.self) { type in
-                    Button(type.displayName) { repeatType = type }
-                }
-                Button("Cancel", role: .cancel) {}
             }
         }
         .presentationDetents([.large])
@@ -113,10 +133,10 @@ struct AddTaskSheet: View {
     private func pickerRow(icon: String, label: String, value: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack {
-                Label(label, systemImage: icon).foregroundStyle(AppTheme.textPrimary)
+                Label(label, systemImage: icon).foregroundStyle(AppTheme.warmTextPrimary)
                 Spacer()
-                Text(value).foregroundStyle(AppTheme.textPrimary)
-                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(AppTheme.textSecondary)
+                Text(value).foregroundStyle(AppTheme.warmTextPrimary)
+                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(AppTheme.warmTextSecondary)
             }
         }
         .buttonStyle(.plain)

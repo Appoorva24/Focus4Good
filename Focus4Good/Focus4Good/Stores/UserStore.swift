@@ -1,5 +1,7 @@
 import Foundation
 import Supabase
+import AuthenticationServices
+import CryptoKit
 import Auth
 
 @MainActor
@@ -12,6 +14,9 @@ class UserStore {
     var isAuthenticated = false
     var isLoading = false
     var errorMessage: String?
+    var showNewUserBonusPopup = false
+    /// Raw nonce for Apple Sign-In verification
+    private var currentNonce: String?
     var isSessionReady = false
     var hasMfaEnabled = false
     var isMfaRequired = false
@@ -50,17 +55,29 @@ class UserStore {
         errorMessage = nil
         do {
             // 1. Create the auth account
-            let response = try await client.auth.signUp(
+            let _ = try await client.auth.signUp(
                 email: email,
                 password: password,
                 data: ["full_name": .string(fullName)]  // passed to trigger
             )
-            let userId = response.user.id
-            // 2. Trigger auto-creates profile. Fetch it.
+            
+            let session = try await client.auth.session
+            let userId = session.user.id
             await fetchCurrentUser(userId: userId)
+            
             isAuthenticated = true
-            // 3. Preload tasks/progress for the new user
+            isMfaRequired = false
             await loadUserData(userId: userId)
+            
+            // TEMPORARILY DISABLED 2FA
+            // self.isMfaRequired = true
+            // self.isLoading = false
+            // 
+            // // Call Edge Function to send OTP
+            // _ = try await client.functions.invoke(
+            //     "send-otp",
+            //     options: .init(body: ["email": email])
+            // )
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -71,32 +88,92 @@ class UserStore {
         isLoading = true
         errorMessage = nil
         do {
-            let session = try await client.auth.signIn(
+            let _ = try await client.auth.signIn(
                 email: email,
                 password: password
             )
             
-            // Check Custom Email 2FA Level
-            let isEmail2FAEnabled = session.user.userMetadata["email_2fa_enabled"]?.boolValue ?? false
-            if isEmail2FAEnabled {
-                self.isMfaRequired = true
-                self.isLoading = false
-                
-                // Call Edge Function to send OTP
-                _ = try await client.functions.invoke(
-                    "send-otp",
-                    options: .init(body: ["email": email])
-                )
-                return
-            }
+            let session = try await client.auth.session
+            let userId = session.user.id
+            await fetchCurrentUser(userId: userId)
             
+            isAuthenticated = true
+            isMfaRequired = false
+            await loadUserData(userId: userId)
+            
+            // TEMPORARILY DISABLED 2FA
+            // self.isMfaRequired = true
+            // self.isLoading = false
+            // 
+            // // Call Edge Function to send OTP
+            // _ = try await client.functions.invoke(
+            //     "send-otp",
+            //     options: .init(body: ["email": email])
+            // )
+        } catch {
+            errorMessage = "Invalid email or password"
+        }
+        isLoading = false
+    }
+    
+    // MARK: - Apple Sign-In
+    
+    /// Generates a cryptographic nonce for Apple Sign-In.
+    /// Returns the SHA256 hash to pass to the ASAuthorizationAppleIDRequest.
+    func prepareAppleSignIn() -> String {
+        let nonce = randomNonceString()
+        currentNonce = nonce
+        return sha256(nonce)
+    }
+    
+    /// Handles the Apple Sign-In credential after successful authorization.
+    func handleAppleSignIn(credential: ASAuthorizationAppleIDCredential) async {
+        guard let identityTokenData = credential.identityToken,
+              let idToken = String(data: identityTokenData, encoding: .utf8),
+              let nonce = currentNonce else {
+            errorMessage = "Apple Sign-In failed: could not retrieve credentials."
+            return
+        }
+        
+        isLoading = true
+        errorMessage = nil
+        do {
+            let session = try await client.auth.signInWithIdToken(
+                credentials: .init(provider: .apple, idToken: idToken, nonce: nonce)
+            )
             let userId = session.user.id
             await fetchCurrentUser(userId: userId)
             isAuthenticated = true
-            // Preload tasks/progress so Schedule is populated immediately
             await loadUserData(userId: userId)
         } catch {
             errorMessage = error.localizedDescription
+        }
+        isLoading = false
+        currentNonce = nil
+    }
+    
+    // MARK: - Google Sign-In (Supabase OAuth)
+    
+    func signInWithGoogle() async {
+        isLoading = true
+        errorMessage = nil
+        do {
+            let session = try await client.auth.signInWithOAuth(
+                provider: .google,
+                redirectTo: URL(string: "focus4good://login-callback")
+            )
+            let userId = session.user.id
+            await fetchCurrentUser(userId: userId)
+            isAuthenticated = true
+            await loadUserData(userId: userId)
+        } catch {
+            // Don't show error when user cancels the web auth session
+            if let sessionError = error as? ASWebAuthenticationSessionError,
+               sessionError.code == .canceledLogin {
+                // User cancelled — no error to display
+            } else {
+                errorMessage = error.localizedDescription
+            }
         }
         isLoading = false
     }
@@ -133,24 +210,6 @@ class UserStore {
         _ = try await client.auth.update(user: UserAttributes(password: newPassword))
     }
     // MARK: - Email 2FA Methods
-    func checkMFAStatus() async {
-        do {
-            let session = try await client.auth.session
-            hasMfaEnabled = session.user.userMetadata["email_2fa_enabled"]?.boolValue ?? false
-        } catch {
-            hasMfaEnabled = false
-        }
-    }
-    
-    func enrollEmailMFA() async throws {
-        _ = try await client.auth.update(user: UserAttributes(data: ["email_2fa_enabled": .bool(true)]))
-        await checkMFAStatus()
-    }
-    
-    func unenrollEmailMFA() async throws {
-        _ = try await client.auth.update(user: UserAttributes(data: ["email_2fa_enabled": .bool(false)]))
-        await checkMFAStatus()
-    }
     
     func verifyLoginMFA(email: String, code: String) async {
         isLoading = true
@@ -194,6 +253,9 @@ class UserStore {
         async let folders: ()     = CalmCentreStore.shared.fetchBrainDumpFolders(userId: userId)
         async let entries: ()     = CalmCentreStore.shared.fetchBrainDumpEntries(userId: userId)
         _ = await (progress, communities, categories, ngos, events, regs, breathing, jpmr, meditation, asmr, folders, entries)
+        
+        // Ensure default community and posts exist
+        await CommunityStore.shared.seedSondharaCommunityIfNeeded(userId: userId)
     }
     
     // MARK: - Profile CRUD
@@ -208,7 +270,6 @@ class UserStore {
                 .execute()
                 .value
             currentUser = user
-            await checkMFAStatus()
         } catch {
             errorMessage = "Failed to load profile: \(error.localizedDescription)"
         }
@@ -249,6 +310,46 @@ class UserStore {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+    
+    // MARK: - Focus Points Donation
+    
+    /// Total points donated across all time (persisted locally)
+    var totalPointsDonated: Int {
+        get { UserDefaults.standard.integer(forKey: "totalPointsDonated_\(currentUser?.id.uuidString ?? "")") }
+        set { UserDefaults.standard.set(newValue, forKey: "totalPointsDonated_\(currentUser?.id.uuidString ?? "")") }
+    }
+    
+    /// Donation history (persisted locally as JSON)
+    var donationHistory: [DonationRecord] {
+        get {
+            guard let data = UserDefaults.standard.data(forKey: "donationHistory_\(currentUser?.id.uuidString ?? "")") else { return [] }
+            return (try? JSONDecoder().decode([DonationRecord].self, from: data)) ?? []
+        }
+        set {
+            if let data = try? JSONEncoder().encode(newValue) {
+                UserDefaults.standard.set(data, forKey: "donationHistory_\(currentUser?.id.uuidString ?? "")")
+            }
+        }
+    }
+    
+    /// Donate focus points toward an impact goal. Returns true on success.
+    @discardableResult
+    func donatePoints(for goal: ImpactGoal) async -> Bool {
+        guard let user = currentUser, user.focusPoints >= goal.pointsCost else {
+            errorMessage = "Not enough Focus Points"
+            return false
+        }
+        
+        // Deduct points
+        await updateFocusPoints(by: -goal.pointsCost)
+        
+        // Track donation
+        totalPointsDonated += goal.pointsCost
+        let record = DonationRecord(goalTitle: goal.title, pointsSpent: goal.pointsCost, date: Date())
+        donationHistory = [record] + donationHistory
+        
+        return true
     }
     
     func updateStreak(newStreak: Int) async {
@@ -314,6 +415,25 @@ class UserStore {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+    
+    // MARK: - Nonce Helpers (Apple Sign-In)
+    
+    private func randomNonceString(length: Int = 32) -> String {
+        precondition(length > 0)
+        var randomBytes = [UInt8](repeating: 0, count: length)
+        let errorCode = SecRandomCopyBytes(kSecRandomDefault, randomBytes.count, &randomBytes)
+        if errorCode != errSecSuccess {
+            fatalError("Unable to generate nonce. SecRandomCopyBytes failed with OSStatus \(errorCode)")
+        }
+        let charset: [Character] = Array("0123456789ABCDEFGHIJKLMNOPQRSTUVXYZabcdefghijklmnopqrstuvwxyz-._")
+        return String(randomBytes.map { charset[Int($0) % charset.count] })
+    }
+    
+    private func sha256(_ input: String) -> String {
+        let inputData = Data(input.utf8)
+        let hashedData = SHA256.hash(data: inputData)
+        return hashedData.compactMap { String(format: "%02x", $0) }.joined()
     }
 }
 
