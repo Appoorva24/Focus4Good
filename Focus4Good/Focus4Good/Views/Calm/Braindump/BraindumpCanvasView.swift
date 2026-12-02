@@ -1,7 +1,7 @@
 import SwiftUI
 import PencilKit
 
-/// A SwiftUI wrapper around PKCanvasView for freeform drawing.
+
 struct BraindumpCanvasView: UIViewRepresentable {
 
     @Binding var canvasData: Data

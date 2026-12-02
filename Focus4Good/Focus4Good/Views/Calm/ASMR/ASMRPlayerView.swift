@@ -65,7 +65,10 @@ struct ASMRPlayerView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark")
-                        .foregroundColor(.primary)
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(AppTheme.warmTextPrimary)
+                        .frame(width: 30, height: 30)
+                        .background(Circle().fill(.ultraThinMaterial))
                 }
             }
         }
@@ -100,15 +103,8 @@ struct ASMRPlayerView: View {
 
             let isFavourite = store.favouriteAsmrSoundIds.contains(sound.id)
             Button { 
-                if let userId = userStore.currentUser?.id {
-                    store.toggleAsmrFavourite(soundId: sound.id, userId: userId) 
-                } else {
-                    if store.favouriteAsmrSoundIds.contains(sound.id) {
-                        store.favouriteAsmrSoundIds.remove(sound.id)
-                    } else {
-                        store.favouriteAsmrSoundIds.insert(sound.id)
-                    }
-                }
+                let userId = userStore.currentUser?.id ?? DummyData.currentUser.id
+                store.toggleAsmrFavourite(soundId: sound.id, userId: userId) 
             } label: {
                 Image(systemName: isFavourite ? "heart.fill" : "heart")
                     .font(.title3)

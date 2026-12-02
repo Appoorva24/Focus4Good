@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 // MARK: - App Theme — "Warm Earth"
 //
@@ -170,13 +171,14 @@ struct GlassCard: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background(.ultraThinMaterial)
+            .background(Color.white.opacity(0.85)) // Crisp, high-contrast base
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+                    .stroke(Color.white.opacity(0.5), lineWidth: 1) // Stronger border
             )
-            .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
+            .shadow(color: AppTheme.orange.opacity(0.12), radius: 15, x: 0, y: 6) // Warmer, more noticeable shadow
+            .shadow(color: Color.black.opacity(0.05), radius: 5, x: 0, y: 2) // Sharp inner shadow
     }
 }
 
@@ -276,5 +278,69 @@ extension Color {
             blue: Double(b) / 255,
             opacity: Double(a) / 255
         )
+    }
+}
+
+// MARK: - Tab Bar Visibility Helpers
+
+struct TabBarVisibilityHandler: UIViewControllerRepresentable {
+    let isHidden: Bool
+
+    func makeUIViewController(context: Context) -> TabBarControllerHelperVC {
+        let vc = TabBarControllerHelperVC()
+        vc.isHidden = isHidden
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: TabBarControllerHelperVC, context: Context) {
+        uiViewController.updateTabBar(isHidden: isHidden)
+    }
+}
+
+final class TabBarControllerHelperVC: UIViewController {
+    var isHidden: Bool = false
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        updateTabBar(isHidden: isHidden)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        updateTabBar(isHidden: isHidden)
+    }
+
+    func updateTabBar(isHidden: Bool) {
+        self.isHidden = isHidden
+        if let tabController = self.tabBarController {
+            if #available(iOS 18.0, *) {
+                tabController.isTabBarHidden = isHidden
+            }
+            tabController.tabBar.isHidden = isHidden
+        } else {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let tabController = self.tabBarController else { return }
+                if #available(iOS 18.0, *) {
+                    tabController.isTabBarHidden = self.isHidden
+                }
+                tabController.tabBar.isHidden = self.isHidden
+            }
+        }
+    }
+}
+
+extension View {
+    func hideTabBar() -> some View {
+        self
+            .toolbarVisibility(.hidden, for: .tabBar)
+            .toolbar(.hidden, for: .tabBar)
+            .background(TabBarVisibilityHandler(isHidden: true))
+    }
+
+    func showTabBar() -> some View {
+        self
+            .toolbarVisibility(.visible, for: .tabBar)
+            .toolbar(.visible, for: .tabBar)
+            .background(TabBarVisibilityHandler(isHidden: false))
     }
 }

@@ -115,7 +115,6 @@ private let prepDuration  = 20
 struct JPMRSessionView: View {
 
     @Environment(CalmCentreStore.self) private var store
-    @Environment(UserStore.self) private var userStore
     @Environment(\.dismiss) private var dismiss
 
     @State private var selectedGroups: Set<Int> = [11, 9, 7, 6, 5, 1]
@@ -125,14 +124,13 @@ struct JPMRSessionView: View {
     @State private var endingIndex    = 0
     @State private var isRunning      = false
     @State private var showCompletion = false
-    @State private var showVideoTutorial = false
     @State private var elapsedSeconds = 0
     @State private var timer: Timer?
     @State private var ringProgress: CGFloat = 0.0
     @State private var phaseStartTime: Date? = nil
     @State private var elapsedPauseTime: TimeInterval = 0.0
 
-    private var currentUserId: UUID { userStore.currentUser?.id ?? UUID() }
+    private let userId = UUID()
 
     private var activeSteps: [MuscleStep] {
         activeGroupsSorted.compactMap { groupNum in
@@ -174,15 +172,10 @@ struct JPMRSessionView: View {
         .animation(.spring(response: 0.4, dampingFraction: 0.8), value: showCompletion)
         .navigationTitle("Unwind Body")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) { groupMenu }
-        }
+        .hideTabBar()
         .onDisappear {
             stopTimer()
             JPMRAudioService.shared.stopAll()
-        }
-        .navigationDestination(isPresented: $showVideoTutorial) {
-            JPMRVideoView()
         }
     }
 
@@ -413,30 +406,6 @@ struct JPMRSessionView: View {
         return Color(.systemGray4)
     }
 
-    private var groupMenu: some View {
-        Menu {
-            Button {
-                // Currently active
-            } label: {
-                HStack {
-                    Text("Full Body Relaxation")
-                    Image(systemName: "checkmark")
-                }
-            }
-            
-            Divider()
-            
-            Button {
-                showVideoTutorial = true
-            } label: {
-                Label("Video Tutorial", systemImage: "play.rectangle.fill")
-            }
-        } label: {
-            Image(systemName: "figure.mind.and.body")
-                .font(.title3)
-                .foregroundStyle(Color.accentColor)
-        }
-    }
 
     private var actionButton: some View {
         Button {
@@ -673,7 +642,7 @@ struct JPMRSessionView: View {
         // JPMRAudioService.shared.speakCompletion(groupCount: selectedGroups.count)
 
         Task {
-            await store.logJpmrSession(userId: currentUserId, durationSeconds: elapsedSeconds)
+            await store.logJpmrSession(userId: userId, durationSeconds: elapsedSeconds)
         }
 
         showCompletion = true

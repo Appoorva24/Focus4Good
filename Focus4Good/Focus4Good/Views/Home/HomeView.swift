@@ -5,6 +5,7 @@ import SwiftUI
 enum HomeDestination: Hashable {
     case schedule
     case ngoList
+    case pomodoro(UserTask)
 }
 
 // MARK: - HomeView
@@ -16,12 +17,19 @@ struct HomeView: View {
     @State private var navigationPath = NavigationPath()
     @State private var showProfile = false
     @State private var appeared = false
+    @State private var profileImage: UIImage? = nil
+    @State private var showRescueMe = false
+    @State private var rescueTask: UserTask? = nil
+
+    private var profileImageKey: String {
+        "profileImage_\(userStore.currentUser?.id.uuidString ?? "default")"
+    }
 
     private var todayGoalProgress: Double {
         let today = Date()
         let todayTasks = taskStore.todaysTasks
         let total = todayTasks.count
-        guard total > 0 else { return 0.65 }
+        guard total > 0 else { return 0 }
         return Double(todayTasks.filter { taskStore.isTaskCompleted($0, on: today) }.count) / Double(total)
     }
 
@@ -40,23 +48,32 @@ struct HomeView: View {
     var body: some View {
         NavigationStack(path: $navigationPath) {
             GeometryReader { geo in
-                let hPad: CGFloat = 18
-                let topPad: CGFloat = 6
-                let spacing: CGFloat = 12
-                let usable = geo.size.height - topPad - spacing * 2
+                let hPad: CGFloat = 20
+                let topPad: CGFloat = 12
+                let bottomPad: CGFloat = 12
+                let spacing: CGFloat = 16
+                let cardW = geo.size.width - hPad * 2
+                let usable = geo.size.height - topPad - bottomPad - spacing * 2
 
-                // Proportions matched to reference: planner ~35%, stats ~25%, ngo ~35%
-                let plannerH = usable * 0.345
-                let statsH   = usable * 0.265
-                let ngoH     = usable * 0.345
+                // Slightly reduce sizes for cards as requested by user
+                let rescueH = cardW * 0.45
+                let remainingH = max(usable - rescueH, 200)
+                let plannerH = remainingH * 0.52
+                let statsH   = remainingH * 0.44
 
-                VStack(spacing: spacing) {
-                    plannerCard(height: plannerH, width: geo.size.width - hPad * 2)
-                    statsRow(height: statsH)
-                    ngoConnectCard(height: ngoH, width: geo.size.width - hPad * 2)
+                let ngoH = remainingH * 0.62
+
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: spacing) {
+                        plannerCard(height: plannerH, width: cardW)
+                        statsRow(height: statsH)
+                        rescueMeCard(height: rescueH, width: cardW)
+                        ngoConnectCard(height: ngoH, width: cardW)
+                    }
+                    .padding(.horizontal, hPad)
+                    .padding(.top, topPad)
+                    .padding(.bottom, bottomPad)
                 }
-                .padding(.horizontal, hPad)
-                .padding(.top, topPad)
             }
             .background(homeBackground)
             .navigationTitle("Home")
@@ -64,41 +81,58 @@ struct HomeView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { showProfile = true } label: {
-                        ZStack {
-                            Circle()
-                                .fill(AppTheme.orange.opacity(0.15))
-                            Image(systemName: "person.fill")
-                                .font(.system(size: 15, weight: .semibold))
+                        if let uiImage = profileImage {
+                            Image(uiImage: uiImage)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 32, height: 32)
+                                .clipShape(Circle())
+                        } else {
+                            Image(systemName: "person.crop.circle")
+                                .font(.system(size: 22))
                                 .foregroundStyle(AppTheme.orange)
                         }
-                        .frame(width: 38, height: 38)
-                        .clipShape(Circle())
                     }
-                    .buttonStyle(.plain)
                 }
             }
             .sheet(isPresented: $showProfile) {
                 ProfileView()
             }
+            .onChange(of: showProfile) { _, isShowing in
+                if !isShowing {
+                    loadProfileImage()
+                }
+            }
             .navigationDestination(for: HomeDestination.self) { dest in
                 switch dest {
-                case .schedule:  ScheduleView()
-                case .ngoList:   NGOListView()
+                case .schedule:       ScheduleView()
+                case .ngoList:        NGOListView()
+                case .pomodoro(let t): PomodoroView(task: t)
+                }
+            }
+            .sheet(isPresented: $showRescueMe) {
+                RescueMeView { task in
+                    rescueTask = task
+                    navigationPath.append(HomeDestination.pomodoro(task))
                 }
             }
             .onAppear {
-                if !UserDefaults.standard.bool(forKey: "didResetPoints") {
-                    Task {
-                        if let pts = userStore.currentUser?.focusPoints, pts > 0 {
-                            await userStore.updateFocusPoints(by: -pts)
-                        }
-                        UserDefaults.standard.set(true, forKey: "didResetPoints")
-                    }
-                }
+                loadProfileImage()
                 withAnimation(.easeOut(duration: 0.5).delay(0.1)) {
                     appeared = true
                 }
             }
+        }
+    }
+
+    // MARK: - Subviews
+    
+    private func loadProfileImage() {
+        if let data = UserDefaults.standard.data(forKey: profileImageKey),
+           let image = UIImage(data: data) {
+            profileImage = image
+        } else {
+            profileImage = nil
         }
     }
 
@@ -260,15 +294,16 @@ struct HomeView: View {
                         style: StrokeStyle(lineWidth: 8, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
+                    .animation(nil, value: progress)
 
                 // Value
                 VStack(spacing: 1) {
                     Text("\(focusPoints)")
                         .font(.system(size: 22, weight: .bold, design: .rounded))
                         .foregroundStyle(AppTheme.warmTextPrimary)
-                        .contentTransition(.numericText())
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
+                        .animation(nil, value: focusPoints)
                     Text("pts")
                         .font(.system(size: 9, weight: .medium))
                         .foregroundStyle(AppTheme.warmTextSecondary)
@@ -286,6 +321,9 @@ struct HomeView: View {
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .glassCard(cornerRadius: 18)
+        .transaction { transaction in
+            transaction.animation = nil
+        }
     }
 
     // MARK: Today's Goal
@@ -345,7 +383,7 @@ struct HomeView: View {
 
             Spacer(minLength: 0)
 
-            Text(progress >= 1.0 ? "Completed!" : "On track!")
+            Text(progress >= 1.0 ? "Completed!" : (progress > 0 ? "On track!" : "Start today!"))
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(progress >= 1.0 ? AppTheme.sage : AppTheme.warmTextSecondary)
                 .padding(.bottom, 14)
@@ -353,6 +391,27 @@ struct HomeView: View {
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .glassCard(cornerRadius: 18)
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // MARK: - Rescue Me Card
+    // ─────────────────────────────────────────────────────────────────
+
+    @ViewBuilder
+    private func rescueMeCard(height: CGFloat, width: CGFloat) -> some View {
+        Button {
+            showRescueMe = true
+        } label: {
+            Image("rescuemecard")
+                .resizable()
+                .scaledToFill()
+                .frame(width: width, height: height)
+                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                .shadow(color: AppTheme.orange.opacity(0.14), radius: 14, x: 0, y: 6)
+        }
+        .buttonStyle(HomeCardButtonStyle())
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 16)
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -369,8 +428,7 @@ struct HomeView: View {
                 Image("ngo")
                     .resizable()
                     .scaledToFill()
-                    .frame(height: height)
-                    .frame(maxWidth: .infinity)
+                    .frame(width: width, height: height)
                     .clipped()
 
                 // Dark gradient overlay for text readability
@@ -440,7 +498,7 @@ struct HomeView: View {
                 }
                 .padding(16)
             }
-            .frame(height: height)
+            .frame(width: width, height: height)
             .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
             .shadow(color: .black.opacity(0.15), radius: 12, x: 0, y: 6)
             // Points badge pinned to top-right corner
@@ -453,9 +511,10 @@ struct HomeView: View {
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(Capsule().fill(.ultraThinMaterial).environment(\.colorScheme, .dark))
-                .padding(12)
+                .padding(.vertical, 6)
+                .background(.black.opacity(0.4))
+                .clipShape(Capsule())
+                .padding(16)
             }
         }
         .buttonStyle(HomeCardButtonStyle())

@@ -45,27 +45,17 @@ struct Focus4GoodApp: App {
 
                 case .onboarding:
                     OnboardingView(onComplete: {
-                        appState = .app
+                        hasSeenOnboarding = true
+                        appState = userStore.isAuthenticated ? .app : .auth
                     })
 
                 case .auth:
-                    AuthView(onSuccess: {
-                        // Brief re-splash after login so the user sees the logo
-                        appState = .splash
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                            appState = .app
-                        }
-                    })
+                    AuthView {
+                        appState = .app
+                    }
 
                 case .app:
                     MainTabView()
-                }
-            }
-            // Watch for sign-out: when isAuthenticated flips to false while in the
-            // app, send the user back to the auth screen immediately.
-            .onChange(of: userStore.isAuthenticated) { _, isAuth in
-                if !isAuth && appState == .app {
-                    appState = .auth
                 }
             }
             .environment(userStore)
@@ -74,6 +64,13 @@ struct Focus4GoodApp: App {
             .environment(progressStore)
             .environment(calmCentreStore)
             .environment(communityStore)
+            .onChange(of: userStore.isAuthenticated) { _, isAuth in
+                if isAuth {
+                    appState = .app
+                } else if appState == .app {
+                    appState = .auth
+                }
+            }
             .onAppear {
                 // Request notification permission on first launch
                 Task { _ = await NotificationManager.shared.requestPermission() }
@@ -108,19 +105,12 @@ struct Focus4GoodApp: App {
     // MARK: - Helpers
 
     private func handleSplashFinished() {
-        // Wait for session check to complete before deciding
-        guard userStore.isSessionReady else {
-            // Check again in 0.1s
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-                handleSplashFinished()
-            }
-            return
-        }
-        
         if !hasSeenOnboarding {
             appState = .onboarding
+        } else if userStore.isAuthenticated {
+            appState = .app
         } else {
-            appState = userStore.isAuthenticated ? .app : .auth
+            appState = .auth
         }
     }
 }
@@ -156,6 +146,10 @@ struct MainTabView: View {
 
     var audio = ASMRAudioService.shared
 
+    private var isTabBarCurrentlyHidden: Bool {
+        selectedTab == .calm && store.isTabBarHidden
+    }
+
     var body: some View {
         @Bindable var bindableStore = store
         
@@ -176,14 +170,15 @@ struct MainTabView: View {
             }
             .tint(AppTheme.orange)
             
-            let shouldShowMiniPlayer = audio.currentSoundName != nil && (audio.isPlaying || store.isInsideASMRSection)
+            let shouldShowMiniPlayer = audio.currentSoundName != nil && audio.isPlaying
             
             if shouldShowMiniPlayer {
                 ASMRMiniPlayerView()
-                    .padding(.bottom, 64) // Push above the tab bar
+                    .padding(.bottom, isTabBarCurrentlyHidden ? 6 : 50)
             }
         }
         .animation(.easeInOut, value: audio.isPlaying)
+        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: isTabBarCurrentlyHidden)
         .sheet(isPresented: $bindableStore.showGlobalASMRPlayer) {
             if let activeSound = store.activeAsmrSound {
                 NavigationStack {

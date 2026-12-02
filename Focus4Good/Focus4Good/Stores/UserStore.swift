@@ -28,25 +28,36 @@ class UserStore {
     private var client: SupabaseClient { SupabaseManager.shared.client }
     
     init() {
-        // Check if user is already logged in from a previous session
-        Task { await restoreSession() }
+        Task {
+            await restoreSession()
+        }
     }
-    
-    // MARK: - Session Restore
-    private func restoreSession() async {
+
+    func restoreSession() async {
         do {
             let session = try await client.auth.session
             let userId = session.user.id
             await fetchCurrentUser(userId: userId)
-            isAuthenticated = true
-            // Preload user data so stores are ready immediately
+            self.isAuthenticated = true
             await loadUserData(userId: userId)
         } catch {
-            // No saved session — user needs to log in
-            isAuthenticated = false
+            self.currentUser = nil
+            self.isAuthenticated = false
         }
-        // Always mark ready so the splash can proceed
-        isSessionReady = true
+        self.isSessionReady = true
+    }
+
+    func loginAsDemoUser() {
+        var user = DummyData.currentUser
+        let savedPoints = UserDefaults.standard.object(forKey: "user_focus_points_\(user.id.uuidString)") as? Int ?? user.focusPoints
+        let savedStreak = UserDefaults.standard.object(forKey: "user_current_streak_\(user.id.uuidString)") as? Int ?? user.currentStreak
+        let savedBest = UserDefaults.standard.object(forKey: "user_best_streak_\(user.id.uuidString)") as? Int ?? user.bestStreak
+        user.focusPoints = savedPoints
+        user.currentStreak = savedStreak
+        user.bestStreak = savedBest
+        self.currentUser = user
+        self.isAuthenticated = true
+        self.isSessionReady = true
     }
     
     // MARK: - Auth
@@ -58,26 +69,18 @@ class UserStore {
             let _ = try await client.auth.signUp(
                 email: email,
                 password: password,
-                data: ["full_name": .string(fullName)]  // passed to trigger
+                data: ["full_name": .string(fullName)]
             )
             
-            let session = try await client.auth.session
-            let userId = session.user.id
-            await fetchCurrentUser(userId: userId)
-            
-            isAuthenticated = true
-            isMfaRequired = false
-            await loadUserData(userId: userId)
-            
-            // TEMPORARILY DISABLED 2FA
-            // self.isMfaRequired = true
-            // self.isLoading = false
-            // 
-            // // Call Edge Function to send OTP
-            // _ = try await client.functions.invoke(
-            //     "send-otp",
-            //     options: .init(body: ["email": email])
-            // )
+            if let session = try? await client.auth.session {
+                let userId = session.user.id
+                await fetchCurrentUser(userId: userId)
+                isAuthenticated = true
+                isMfaRequired = false
+                await loadUserData(userId: userId)
+            } else {
+                errorMessage = "Account created! You can now sign in."
+            }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -100,18 +103,9 @@ class UserStore {
             isAuthenticated = true
             isMfaRequired = false
             await loadUserData(userId: userId)
-            
-            // TEMPORARILY DISABLED 2FA
-            // self.isMfaRequired = true
-            // self.isLoading = false
-            // 
-            // // Call Edge Function to send OTP
-            // _ = try await client.functions.invoke(
-            //     "send-otp",
-            //     options: .init(body: ["email": email])
-            // )
         } catch {
-            errorMessage = "Invalid email or password"
+            print("❌ Supabase signIn error: \(error)")
+            errorMessage = "Invalid user or password"
         }
         isLoading = false
     }
@@ -179,12 +173,15 @@ class UserStore {
     }
     
     func signOut() {
-        Task {
-            try? await client.auth.signOut()
-        }
+        // Sign out from Supabase (fire-and-forget is fine — we clear local state immediately)
+        Task { try? await client.auth.signOut() }
+        // Clear auth state
         currentUser = nil
         userSettings = nil
         isAuthenticated = false
+        isLoading = false
+        errorMessage = nil
+        isMfaRequired = false
         // Clear ALL cached store data
         TaskStore.shared.tasks = []
         TaskStore.shared.categories = []
@@ -262,16 +259,36 @@ class UserStore {
     func fetchCurrentUser(userId: UUID) async {
         isLoading = true
         do {
-            let user: User = try await client
+            var user: User = try await client
                 .from("profiles")
                 .select()
                 .eq("id", value: userId.uuidString)
                 .single()
                 .execute()
                 .value
+            let savedPoints = UserDefaults.standard.object(forKey: "user_focus_points_\(user.id.uuidString)") as? Int ?? user.focusPoints
+            let savedStreak = UserDefaults.standard.object(forKey: "user_current_streak_\(user.id.uuidString)") as? Int ?? user.currentStreak
+            let savedBest = UserDefaults.standard.object(forKey: "user_best_streak_\(user.id.uuidString)") as? Int ?? user.bestStreak
+            user.focusPoints = savedPoints
+            user.currentStreak = savedStreak
+            user.bestStreak = savedBest
             currentUser = user
         } catch {
-            errorMessage = "Failed to load profile: \(error.localizedDescription)"
+            print("⚠️ fetchCurrentUser: \(error.localizedDescription), using session fallback")
+            let session = try? await client.auth.session
+            let email = session?.user.email ?? ""
+            let fallbackUser = User(
+                id: userId,
+                fullName: email.components(separatedBy: "@").first?.capitalized ?? "User",
+                email: email,
+                profileImageUrl: nil,
+                authProvider: "email",
+                focusPoints: 0,
+                currentLevel: 1,
+                bestStreak: 0,
+                currentStreak: 0
+            )
+            currentUser = fallbackUser
         }
         isLoading = false
     }
@@ -298,17 +315,20 @@ class UserStore {
     
     func updateFocusPoints(by amount: Int) async {
         guard var user = currentUser else { return }
-        let newPoints = user.focusPoints + amount
+        let newPoints = max(0, user.focusPoints + amount)
+        user.focusPoints = newPoints
+        currentUser = user
+        UserDefaults.standard.set(newPoints, forKey: "user_focus_points_\(user.id.uuidString)")
+        print("⭐️ Focus points updated: \(newPoints) (delta: \(amount))")
+        
         do {
             try await client
                 .from("profiles")
                 .update(["focus_points": newPoints])
                 .eq("id", value: user.id.uuidString)
                 .execute()
-            user.focusPoints = newPoints
-            currentUser = user
         } catch {
-            errorMessage = error.localizedDescription
+            print("⚠️ Supabase sync updateFocusPoints: \(error.localizedDescription)")
         }
     }
     
@@ -349,9 +369,96 @@ class UserStore {
         let record = DonationRecord(goalTitle: goal.title, pointsSpent: goal.pointsCost, date: Date())
         donationHistory = [record] + donationHistory
         
+        // Send Thank You Email asynchronously
+        Task {
+            await EmailService.shared.sendDonationThankYouEmail(
+                to: user.email,
+                userName: user.fullName,
+                points: goal.pointsCost,
+                ngoName: "Sondhara Welfare and Trust"
+            )
+        }
+        
         return true
     }
     
+    func calculateStreak(from completionDates: Set<String>) -> (current: Int, best: Int) {
+        guard !completionDates.isEmpty else { return (0, 0) }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        let cal = Calendar.current
+        let today = cal.startOfDay(for: Date())
+
+        var currentStreak = 0
+        var checkDate = today
+        let todayStr = formatter.string(from: today)
+        let yesterday = cal.date(byAdding: .day, value: -1, to: today)!
+        let yesterdayStr = formatter.string(from: yesterday)
+
+        if completionDates.contains(todayStr) {
+            checkDate = today
+        } else if completionDates.contains(yesterdayStr) {
+            checkDate = yesterday
+        } else {
+            return (0, calculateBestStreak(from: completionDates, formatter: formatter, cal: cal))
+        }
+
+        while completionDates.contains(formatter.string(from: checkDate)) {
+            currentStreak += 1
+            guard let prev = cal.date(byAdding: .day, value: -1, to: checkDate) else { break }
+            checkDate = prev
+        }
+
+        let bestStreak = max(currentStreak, calculateBestStreak(from: completionDates, formatter: formatter, cal: cal))
+        return (currentStreak, bestStreak)
+    }
+
+    private func calculateBestStreak(from completionDates: Set<String>, formatter: DateFormatter, cal: Calendar) -> Int {
+        let dates = completionDates.compactMap { formatter.date(from: $0) }.map { cal.startOfDay(for: $0) }.sorted()
+        var bestStreak = 0
+        var runningStreak = 0
+        var prevDate: Date? = nil
+
+        for d in dates {
+            if let p = prevDate {
+                let diff = cal.dateComponents([.day], from: p, to: d).day ?? 0
+                if diff == 1 {
+                    runningStreak += 1
+                } else if diff > 1 {
+                    runningStreak = 1
+                }
+            } else {
+                runningStreak = 1
+            }
+            prevDate = d
+            bestStreak = max(bestStreak, runningStreak)
+        }
+        return bestStreak
+    }
+
+    func updateStreakFromCompletions(_ completionDates: Set<String>) async {
+        let (current, best) = calculateStreak(from: completionDates)
+        guard var user = currentUser else { return }
+        if user.currentStreak != current || user.bestStreak != best {
+            user.currentStreak = current
+            user.bestStreak = max(user.bestStreak, best)
+            currentUser = user
+            UserDefaults.standard.set(user.currentStreak, forKey: "user_current_streak_\(user.id.uuidString)")
+            UserDefaults.standard.set(user.bestStreak, forKey: "user_best_streak_\(user.id.uuidString)")
+            
+            do {
+                try await client
+                    .from("profiles")
+                    .update(["current_streak": current, "best_streak": user.bestStreak])
+                    .eq("id", value: user.id.uuidString)
+                    .execute()
+            } catch {
+                print("⚠️ Supabase sync streak error: \(error.localizedDescription)")
+            }
+        }
+    }
+
     func updateStreak(newStreak: Int) async {
         guard var user = currentUser else { return }
         do {
@@ -437,3 +544,50 @@ class UserStore {
     }
 }
 
+// MARK: - Email Service
+
+class EmailService {
+    static let shared = EmailService()
+    
+    // TODO: Replace these with your actual EmailJS credentials from https://www.emailjs.com/
+    private let serviceId = "YOUR_SERVICE_ID"
+    private let templateId = "YOUR_TEMPLATE_ID"
+    private let publicKey = "YOUR_PUBLIC_KEY"
+    
+    private let endpoint = URL(string: "https://api.emailjs.com/api/v1.0/email/send")!
+    
+    private init() {}
+    
+    func sendDonationThankYouEmail(to email: String, userName: String, points: Int, ngoName: String) async {
+        let payload: [String: Any] = [
+            "service_id": serviceId,
+            "template_id": templateId,
+            "user_id": publicKey,
+            "template_params": [
+                "to_name": userName,
+                "to_email": email,
+                "points": points,
+                "ngo_name": ngoName
+            ]
+        ]
+        
+        guard let jsonData = try? JSONSerialization.data(withJSONObject: payload) else { return }
+        
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = jsonData
+        
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            if let httpResponse = response as? HTTPURLResponse, httpResponse.statusCode == 200 {
+                print("✅ Email sent successfully to \(email)")
+            } else {
+                let responseString = String(data: data, encoding: .utf8) ?? ""
+                print("❌ Failed to send email. Response: \(responseString)")
+            }
+        } catch {
+            print("❌ Failed to send email. Error: \(error.localizedDescription)")
+        }
+    }
+}

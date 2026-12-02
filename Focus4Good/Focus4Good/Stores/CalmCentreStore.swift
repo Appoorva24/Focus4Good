@@ -4,27 +4,35 @@ import Supabase
 @Observable
 class CalmCentreStore {
 
-    // MARK: - State
+    
     var breathingSessions: [BreathingSession] = []
     var jpmrSessions: [JpmrSession] = []
     var guidedMeditationSessions: [GuidedMeditationSession] = []
     var asmrSounds: [AsmrSound] = []
     var favouriteAsmrSoundIds: Set<UUID> = []
+    var recentAsmrSounds: [AsmrSound] = []
     var brainDumpFolders: [BrainDumpFolder] = []
     var brainDumpEntries: [BrainDumpEntry] = []
     var activeAsmrSound: AsmrSound?
     var isASMRPlayerPresented = false
     var showGlobalASMRPlayer = false
-    var activeASMRViewsCount = 0
-    var isInsideASMRSection: Bool { activeASMRViewsCount > 0 }
-    var jpmrVideoUrl: String?
-    var isLoadingVideo = false
-    var videoErrorMessage: String?
+    var isTabBarHidden = false
     var isLoading = false
     var errorMessage: String?
 
-    // MARK: - Computed
-    var favouriteAsmrSounds: [AsmrSound] { asmrSounds.filter { favouriteAsmrSoundIds.contains($0.id) } }
+    
+    var favouriteAsmrSounds: [AsmrSound] {
+        let allSounds = ASMRData.playlists.flatMap { $0.sounds }
+        var uniqueSounds: [AsmrSound] = []
+        var seenIds: Set<UUID> = []
+        for sound in allSounds {
+            if favouriteAsmrSoundIds.contains(sound.id) && !seenIds.contains(sound.id) {
+                uniqueSounds.append(sound)
+                seenIds.insert(sound.id)
+            }
+        }
+        return uniqueSounds
+    }
     var asmrSoundsByCategory: [String: [AsmrSound]] { Dictionary(grouping: asmrSounds, by: { $0.category }) }
     var recentBrainDumpEntries: [BrainDumpEntry] { brainDumpEntries.sorted { $0.createdAt > $1.createdAt } }
 
@@ -41,25 +49,26 @@ class CalmCentreStore {
     }
 
     static let shared = CalmCentreStore()
-    private init() {}
 
-    // MARK: - Fetch
+    private init() {
+        // Clean up any previously saved local braindump files so no data is stored locally
+        let urls = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)
+        if let docDir = urls.first {
+            let entriesFile = docDir.appendingPathComponent("braindump_entries.json")
+            let foldersFile = docDir.appendingPathComponent("braindump_folders.json")
+            try? FileManager.default.removeItem(at: entriesFile)
+            try? FileManager.default.removeItem(at: foldersFile)
+        }
 
-    func fetchJpmrVideoUrl() async {
-        isLoadingVideo = true
-        defer { isLoadingVideo = false }
-        do {
-            let videos: [JpmrVideo] = try await SupabaseManager.shared.client
-                .from("jpmr_videos")
-                .select()
-                .limit(1)
-                .execute()
-                .value
-            jpmrVideoUrl = videos.first?.videoUrl
-            videoErrorMessage = nil
-        } catch {
-            print("Failed to fetch JPMR video URL: \(error)")
-            videoErrorMessage = error.localizedDescription
+        // Restore favourite ASMR sounds from UserDefaults
+        if let favStrings = UserDefaults.standard.stringArray(forKey: "favourite_asmr_sound_ids") {
+            favouriteAsmrSoundIds = Set(favStrings.compactMap { UUID(uuidString: $0) })
+        }
+
+        // Restore recent ASMR sounds from UserDefaults
+        if let data = UserDefaults.standard.data(forKey: "recent_asmr_sounds"),
+           let saved = try? JSONDecoder().decode([AsmrSound].self, from: data) {
+            recentAsmrSounds = saved
         }
     }
 
@@ -119,7 +128,9 @@ class CalmCentreStore {
                 .eq("user_id", value: userId.uuidString)
                 .execute()
                 .value
-            favouriteAsmrSoundIds = Set(fetched.map { $0.soundId })
+            let fetchedIds = Set(fetched.map { $0.soundId })
+            favouriteAsmrSoundIds.formUnion(fetchedIds)
+            UserDefaults.standard.set(favouriteAsmrSoundIds.map { $0.uuidString }, forKey: "favourite_asmr_sound_ids")
         } catch { print("Fetch error: \(error)") }
     }
 
@@ -145,6 +156,7 @@ class CalmCentreStore {
                 .from("brain_dump_entries")
                 .select()
                 .eq("user_id", value: userId.uuidString)
+                .order("created_at", ascending: false)
                 .execute()
                 .value
             brainDumpEntries = fetched
@@ -160,8 +172,7 @@ class CalmCentreStore {
             try await SupabaseManager.shared.client.from("breathing_sessions").insert(session).execute()
         } catch { print("Insert error: \(error)") }
         await UserStore.shared.updateFocusPoints(by: points)
-        let minutes = max(1, Int(ceil(Double(durationSeconds) / 60.0)))
-        await ProgressStore.shared.addCalmCentreTime(minutes: minutes, userId: userId)
+        await ProgressStore.shared.addCalmCentreTime(minutes: durationSeconds / 60, userId: userId)
         await ProgressStore.shared.addPointsEarned(points: points, userId: userId)
     }
 
@@ -173,8 +184,7 @@ class CalmCentreStore {
             try await SupabaseManager.shared.client.from("jpmr_sessions").insert(session).execute()
         } catch { print("Insert error: \(error)") }
         await UserStore.shared.updateFocusPoints(by: points)
-        let minutes = max(1, Int(ceil(Double(durationSeconds) / 60.0)))
-        await ProgressStore.shared.addCalmCentreTime(minutes: minutes, userId: userId)
+        await ProgressStore.shared.addCalmCentreTime(minutes: durationSeconds / 60, userId: userId)
         await ProgressStore.shared.addPointsEarned(points: points, userId: userId)
     }
 
@@ -186,28 +196,33 @@ class CalmCentreStore {
             try await SupabaseManager.shared.client.from("guided_meditation_sessions").insert(session).execute()
         } catch { print("Insert error: \(error)") }
         await UserStore.shared.updateFocusPoints(by: points)
-        let minutes = max(1, Int(ceil(Double(durationSeconds) / 60.0)))
-        await ProgressStore.shared.addCalmCentreTime(minutes: minutes, userId: userId)
+        await ProgressStore.shared.addCalmCentreTime(minutes: durationSeconds / 60, userId: userId)
         await ProgressStore.shared.addPointsEarned(points: points, userId: userId)
     }
 
     // MARK: - ASMR
-    func logAsmrSessionTime(durationSeconds: Int, userId: UUID) async {
-        guard durationSeconds > 0 else { return }
-        let minutes = max(1, Int(ceil(Double(durationSeconds) / 60.0)))
-        await ProgressStore.shared.addCalmCentreTime(minutes: minutes, userId: userId)
-        // Optionally add points for ASMR? Let's say 1 point per minute
-        let points = minutes * 1
-        await UserStore.shared.updateFocusPoints(by: points)
-        await ProgressStore.shared.addPointsEarned(points: points, userId: userId)
+    func playAsmrSound(_ sound: AsmrSound) {
+        activeAsmrSound = sound
+        saveRecentAsmrSound(sound)
     }
 
-    func playAsmrSound(_ sound: AsmrSound) { activeAsmrSound = sound }
+    func saveRecentAsmrSound(_ sound: AsmrSound) {
+        recentAsmrSounds.removeAll { $0.name == sound.name }
+        recentAsmrSounds.insert(sound, at: 0)
+        if recentAsmrSounds.count > 10 {
+            recentAsmrSounds = Array(recentAsmrSounds.prefix(10))
+        }
+        if let encoded = try? JSONEncoder().encode(recentAsmrSounds) {
+            UserDefaults.standard.set(encoded, forKey: "recent_asmr_sounds")
+        }
+    }
+
     func stopAsmrSound() { activeAsmrSound = nil }
 
     func toggleAsmrFavourite(soundId: UUID, userId: UUID) {
         if favouriteAsmrSoundIds.contains(soundId) {
             favouriteAsmrSoundIds.remove(soundId)
+            UserDefaults.standard.set(favouriteAsmrSoundIds.map { $0.uuidString }, forKey: "favourite_asmr_sound_ids")
             Task {
                 do {
                     try await SupabaseManager.shared.client.from("user_favourite_asmr_sounds")
@@ -219,6 +234,7 @@ class CalmCentreStore {
             }
         } else {
             favouriteAsmrSoundIds.insert(soundId)
+            UserDefaults.standard.set(favouriteAsmrSoundIds.map { $0.uuidString }, forKey: "favourite_asmr_sound_ids")
             let fav = UserFavouriteAsmrSound(userId: userId, soundId: soundId, savedAt: Date())
             Task {
                 do {
@@ -281,7 +297,7 @@ class CalmCentreStore {
     func addBrainDumpEntry(content: String, drawingData: Data? = nil, title: String? = nil, userId: UUID, folderId: UUID? = nil) async {
         let points = 10
         let entry = BrainDumpEntry(userId: userId, folderId: folderId, title: title, content: content, drawingData: drawingData, pointsEarned: points, createdAt: Date())
-        brainDumpEntries.append(entry)
+        brainDumpEntries.insert(entry, at: 0)
         if let folderId, let index = brainDumpFolders.firstIndex(where: { $0.id == folderId }) {
             brainDumpFolders[index].entryCount += 1
             let folder = brainDumpFolders[index]

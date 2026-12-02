@@ -2,19 +2,25 @@ import SwiftUI
 
 struct BraindumpFoldersView: View {
 
-    @Environment(CalmCentreStore.self) private var store
     @Environment(UserStore.self) private var userStore
+    @Environment(CalmCentreStore.self) private var store
 
     @State private var isEditing = false
     @State private var showNewFolderAlert = false
     @State private var newFolderName = ""
 
-    private var currentUserId: UUID { userStore.currentUser?.id ?? UUID() }
+    private var userId: UUID {
+        userStore.currentUser?.id ?? DummyData.currentUser.id
+    }
+
+    private var folders: [BrainDumpFolder] {
+        store.brainDumpFolders.filter { $0.userId == userId }
+    }
 
     var body: some View {
         List {
             Section {
-                ForEach(store.brainDumpFolders) { folder in
+                ForEach(folders) { folder in
                     NavigationLink {
                         BraindumpEntriesView(folder: folder)
                     } label: {
@@ -72,14 +78,14 @@ struct BraindumpFoldersView: View {
             Button("Cancel", role: .cancel) {}
             Button("Create") {
                 guard !newFolderName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-                store.addBrainDumpFolder(name: newFolderName, userId: currentUserId)
+                store.addBrainDumpFolder(name: newFolderName, userId: userId)
             }
         } message: {
             Text("Enter a name for the new folder.")
         }
         .tint(.primary)
         .overlay {
-            if store.brainDumpFolders.isEmpty {
+            if folders.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "folder")
                         .font(.system(size: 44))
@@ -92,11 +98,15 @@ struct BraindumpFoldersView: View {
                 }
             }
         }
+        .task(id: userId) {
+            await store.fetchBrainDumpFolders(userId: userId)
+            await store.fetchBrainDumpEntries(userId: userId)
+        }
     }
 
     private func deleteFolder(at offsets: IndexSet) {
         for index in offsets {
-            store.deleteBrainDumpFolder(store.brainDumpFolders[index])
+            store.deleteBrainDumpFolder(folders[index])
         }
     }
 }

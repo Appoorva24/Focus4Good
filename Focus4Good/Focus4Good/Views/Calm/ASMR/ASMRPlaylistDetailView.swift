@@ -5,10 +5,9 @@ struct ASMRPlaylistDetailView: View {
     let playlist: ASMRPlaylist
     @Environment(CalmCentreStore.self) private var store
     
-    @State private var selectedSound: AsmrSound?
-    @State private var favouriteNames: Set<String> = []
+    @Environment(UserStore.self) private var userStore
     
-    private static let favouritesKey = "asmr_favourite_names"
+    @State private var selectedSound: AsmrSound?
     
     // Convert hex string to Color
     private var playlistColor: Color {
@@ -31,15 +30,11 @@ struct ASMRPlaylistDetailView: View {
         }
         .background(AppTheme.appGradient.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
+        .hideTabBar()
         .onAppear {
-            store.activeASMRViewsCount += 1
-            loadFavourites()
             saveAsRecentPlaylist()
         }
-        .onDisappear {
-            store.activeASMRViewsCount -= 1
         }
-    }
     
     private var headerView: some View {
         VStack(spacing: 16) {
@@ -48,7 +43,6 @@ struct ASMRPlaylistDetailView: View {
                 Image(playlist.coverImageName)
                     .resizable()
                     .scaledToFill()
-                    .scaleEffect((playlist.coverImageName == "stress" || playlist.coverImageName == "anxiety") ? 1.15 : 1.0)
                     .frame(width: 240, height: 240)
                     .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .shadow(color: Color.black.opacity(0.1), radius: 20, x: 0, y: 10)
@@ -94,7 +88,7 @@ struct ASMRPlaylistDetailView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(Color.accentColor)
-                    .clipShape(Capsule())
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
                 
                 Button {
@@ -111,7 +105,7 @@ struct ASMRPlaylistDetailView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(Color.accentColor.opacity(0.15))
-                    .clipShape(Capsule())
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
                 }
             }
             .padding(.horizontal)
@@ -153,8 +147,20 @@ struct ASMRPlaylistDetailView: View {
                 
                 Spacer()
                 
-                Image(systemName: "ellipsis")
-                    .foregroundStyle(.tertiary)
+                let isFav = store.favouriteAsmrSoundIds.contains(sound.id)
+                Button {
+                    let userId = userStore.currentUser?.id ?? DummyData.currentUser.id
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
+                        store.toggleAsmrFavourite(soundId: sound.id, userId: userId)
+                    }
+                } label: {
+                    Image(systemName: isFav ? "heart.fill" : "heart")
+                        .font(.system(size: 18))
+                        .foregroundStyle(isFav ? Color.accentColor : Color.secondary.opacity(0.6))
+                        .padding(8)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
             }
             .padding(12)
             .background(
@@ -167,24 +173,8 @@ struct ASMRPlaylistDetailView: View {
     
     private func play(sound: AsmrSound) {
         selectedSound = sound
-        store.activeAsmrSound = sound
+        store.playAsmrSound(sound)
         store.showGlobalASMRPlayer = true
-        saveAsRecentSound(sound)
-    }
-    
-    private func loadFavourites() {
-        if let saved = UserDefaults.standard.stringArray(forKey: Self.favouritesKey) {
-            favouriteNames = Set(saved)
-        }
-    }
-    
-    private func toggleFavourite(_ name: String) {
-        if favouriteNames.contains(name) {
-            favouriteNames.remove(name)
-        } else {
-            favouriteNames.insert(name)
-        }
-        UserDefaults.standard.set(Array(favouriteNames), forKey: Self.favouritesKey)
     }
     
     private func saveAsRecentPlaylist() {

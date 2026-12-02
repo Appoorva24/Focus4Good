@@ -9,9 +9,11 @@ struct BraindumpEditorView: View {
     @State private var text = ""
     @State private var showWellDonePopup = false
 
-    @Environment(CalmCentreStore.self) private var store
     @Environment(UserStore.self) private var userStore
-    private var currentUserId: UUID { userStore.currentUser?.id ?? UUID() }
+    @Environment(CalmCentreStore.self) private var store
+    private var userId: UUID {
+        userStore.currentUser?.id ?? DummyData.currentUser.id
+    }
 
     var body: some View {
         ZStack {
@@ -82,7 +84,7 @@ struct BraindumpEditorView: View {
         guard !trimmed.isEmpty else { return }
         isEditorFocused = false
         Task {
-            await store.addBrainDumpEntry(content: trimmed, userId: currentUserId, folderId: folder.id)
+            await store.addBrainDumpEntry(content: trimmed, userId: userId, folderId: folder.id)
         }
         showWellDonePopup = true
     }

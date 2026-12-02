@@ -1,31 +1,30 @@
 import SwiftUI
-import AVFoundation
 
 // MARK: - DeepFocusBrowseView
 
 struct DeepFocusBrowseView: View {
 
     @Environment(CalmCentreStore.self) private var store
-    @Environment(UserStore.self) private var userStore
     @Environment(\.dismiss) private var dismiss
 
-    @State private var audioPlayer: AVAudioPlayer?
     @State private var isPlaying = false
     @State private var hasStarted = false
     @State private var elapsed: TimeInterval = 0
-    @State private var duration: TimeInterval = 0
-    @State private var isSeeking = false
+    @State private var totalDuration: TimeInterval = 644
     @State private var timer: Timer?
-    @State private var volume: Double = 0.5
+    @State private var volume: Double = 0.8
     @State private var isMuted = false
     @State private var isFavourite = false
     @State private var showCompletion = false
+    @State private var isSeeking = false
+    @State private var seekTime: TimeInterval = 0
 
     private static let favouriteKey = "deep_focus_favourite"
-    private var currentUserId: UUID { userStore.currentUser?.id ?? UUID() }
+    private let userId = UUID()
+    private var audio: DeepFocusAudioService { DeepFocusAudioService.shared }
 
     private var remaining: TimeInterval {
-        max(0, duration - elapsed)
+        max(0, totalDuration - (isSeeking ? seekTime : elapsed))
     }
 
     var body: some View {
@@ -78,10 +77,14 @@ struct DeepFocusBrowseView: View {
         }
         .background(AppTheme.appGradient.ignoresSafeArea())
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { loadFavourite() }
-        .onDisappear { 
-            stopTimer() 
-            logCurrentSessionIfNeeded()
+        .hideTabBar()
+        .onAppear {
+            loadFavourite()
+            startSession()
+        }
+        .onDisappear {
+            stopTimer()
+            audio.stop()
         }
     }
 
@@ -89,10 +92,16 @@ struct DeepFocusBrowseView: View {
 
     private var titleRow: some View {
         HStack {
-            Text("Guided Meditation")
-                .font(.title2)
-                .fontWeight(.bold)
-                .lineLimit(1)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Creating Mental Space")
+                    .font(.title2)
+                    .fontWeight(.bold)
+                    .lineLimit(1)
+
+                Text("Deep Focus Guided Meditation")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
 
             Spacer()
 
@@ -109,21 +118,24 @@ struct DeepFocusBrowseView: View {
         VStack(spacing: 6) {
             Slider(
                 value: Binding(
-                    get: { elapsed },
+                    get: { isSeeking ? seekTime : elapsed },
                     set: { newValue in
-                        elapsed = newValue
-                        audioPlayer?.currentTime = newValue
+                        seekTime = newValue
+                        isSeeking = true
                     }
                 ),
-                in: 0...max(duration, 1)
-            ) { editing in
-                isSeeking = editing
-                if !editing { audioPlayer?.currentTime = elapsed }
-            }
+                in: 0...max(totalDuration, 1),
+                onEditingChanged: { editing in
+                    if !editing {
+                        seek(to: seekTime)
+                        isSeeking = false
+                    }
+                }
+            )
             .tint(Color(.systemGray))
 
             HStack {
-                Text(formatTime(elapsed))
+                Text(formatTime(isSeeking ? seekTime : elapsed))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
@@ -141,8 +153,7 @@ struct DeepFocusBrowseView: View {
     private var playbackControls: some View {
         HStack(spacing: 44) {
             Button {
-                isMuted.toggle()
-                audioPlayer?.volume = isMuted ? 0 : Float(volume)
+                toggleMute()
             } label: {
                 Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
                     .font(.title2)
@@ -151,9 +162,13 @@ struct DeepFocusBrowseView: View {
             .buttonStyle(.plain)
 
             Button {
-                if isPlaying { pauseSession() }
-                else if hasStarted { resumeSession() }
-                else { startSession() }
+                if isPlaying {
+                    pauseSession()
+                } else if hasStarted {
+                    resumeSession()
+                } else {
+                    startSession()
+                }
             } label: {
                 Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                     .font(.title2)
@@ -181,8 +196,9 @@ struct DeepFocusBrowseView: View {
 
             Slider(value: $volume, in: 0...1)
                 .tint(Color(.systemGray))
-                .onChange(of: volume) { _, newValue in
-                    audioPlayer?.volume = Float(newValue)
+                .onChange(of: volume) { _, newVol in
+                    isMuted = (newVol == 0)
+                    audio.setVolume(Float(newVol))
                 }
 
             Image(systemName: "speaker.wave.3.fill")
@@ -209,7 +225,7 @@ struct DeepFocusBrowseView: View {
                     .font(.title2)
                     .fontWeight(.bold)
 
-                Text("You completed a 5-minute\nGuided Meditation session")
+                Text("You completed a \(Int(round(totalDuration / 60)))-minute\nGuided Meditation session")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -261,72 +277,56 @@ struct DeepFocusBrowseView: View {
         UserDefaults.standard.set(isFavourite, forKey: Self.favouriteKey)
     }
 
-    // MARK: - Audio Player Logic
-
-    private func setupAudio() {
-        guard let url = Bundle.main.url(forResource: "guided_meditation", withExtension: "mp4") else {
-            print("Could not find guided_meditation.mp4 in bundle")
-            return
-        }
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
-            try? session.setActive(true)
-
-            audioPlayer = try AVAudioPlayer(contentsOf: url)
-            audioPlayer?.prepareToPlay()
-            audioPlayer?.volume = Float(volume)
-            duration = audioPlayer?.duration ?? 0
-        } catch {
-            print("Failed to load guided_meditation.mp4: \(error)")
-        }
-    }
-
     // MARK: - Session Logic
 
     private func startSession() {
-        if audioPlayer == nil { setupAudio() }
-        elapsed = 0
-        hasStarted = true
+        audio.onFinished = { [self] in
+            completeSession()
+        }
+        audio.play()
+        if audio.duration > 0 {
+            totalDuration = audio.duration
+        }
+        audio.setVolume(isMuted ? 0 : Float(volume))
         isPlaying = true
-        audioPlayer?.currentTime = 0
-        audioPlayer?.play()
+        hasStarted = true
         startTimer()
     }
 
     private func pauseSession() {
+        audio.pause()
         isPlaying = false
-        audioPlayer?.pause()
         stopTimer()
     }
 
     private func resumeSession() {
+        audio.resume()
         isPlaying = true
-        audioPlayer?.play()
         startTimer()
     }
 
     private func resetSession() {
-        stopTimer()
-        logCurrentSessionIfNeeded()
+        audio.seek(to: 0)
         elapsed = 0
-        hasStarted = false
-        isPlaying = false
-        audioPlayer?.stop()
-        audioPlayer?.currentTime = 0
+        seekTime = 0
+        if !isPlaying {
+            audio.play()
+            isPlaying = true
+            startTimer()
+        }
     }
-    
-    private func logCurrentSessionIfNeeded() {
-        if hasStarted && elapsed > 0 {
-            let loggedDuration = Int(elapsed)
-            Task {
-                await store.logGuidedMeditationSession(
-                    userId: currentUserId,
-                    meditationName: "Guided Meditation",
-                    durationSeconds: loggedDuration
-                )
-            }
-            hasStarted = false // Prevent duplicate logging
+
+    private func seek(to time: TimeInterval) {
+        audio.seek(to: time)
+        elapsed = time
+    }
+
+    private func toggleMute() {
+        isMuted.toggle()
+        if isMuted {
+            audio.setVolume(0)
+        } else {
+            audio.setVolume(Float(volume > 0 ? volume : 0.5))
         }
     }
 
@@ -334,8 +334,13 @@ struct DeepFocusBrowseView: View {
         stopTimer()
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
             guard !isSeeking else { return }
-            elapsed = audioPlayer?.currentTime ?? 0
-            if elapsed >= duration && duration > 0 { completeSession() }
+            elapsed = audio.currentTime
+            if audio.duration > 0 {
+                totalDuration = audio.duration
+            }
+            if elapsed >= totalDuration && totalDuration > 0 {
+                completeSession()
+            }
         }
     }
 
@@ -346,15 +351,15 @@ struct DeepFocusBrowseView: View {
 
     private func completeSession() {
         stopTimer()
+        audio.stop()
         isPlaying = false
         hasStarted = false
-        audioPlayer?.stop()
 
         Task {
             await store.logGuidedMeditationSession(
-                userId: currentUserId,
-                meditationName: "Guided Meditation",
-                durationSeconds: Int(duration)
+                userId: userId,
+                meditationName: "Creating Mental Space",
+                durationSeconds: Int(totalDuration)
             )
         }
 

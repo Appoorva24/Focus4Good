@@ -3,10 +3,16 @@ import PencilKit
 
 struct BraindumpHomeView: View {
 
+    @Environment(UserStore.self) private var userStore
     @Environment(CalmCentreStore.self) private var store
 
+    private var currentUserId: UUID {
+        userStore.currentUser?.id ?? DummyData.currentUser.id
+    }
+
     private var entries: [BrainDumpEntry] {
-        store.recentBrainDumpEntries
+        // Only show entries that belong to this specific logged-in user
+        store.recentBrainDumpEntries.filter { $0.userId == currentUserId }
     }
 
     var body: some View {
@@ -21,6 +27,7 @@ struct BraindumpHomeView: View {
 
             NavigationLink {
                 BraindumpWriteView()
+                    .toolbar(.hidden, for: .tabBar)
             } label: {
                 Image(systemName: "plus")
                     .font(.title2)
@@ -33,7 +40,15 @@ struct BraindumpHomeView: View {
             .padding(.trailing, 20)
             .padding(.bottom, 20)
         }
+        .background(AppTheme.appGradient.ignoresSafeArea())
         .navigationTitle("Braindump")
+        .hideTabBar()
+        .task(id: currentUserId) {
+            await store.fetchBrainDumpEntries(userId: currentUserId)
+        }
+        .refreshable {
+            await store.fetchBrainDumpEntries(userId: currentUserId)
+        }
     }
 
     // MARK: - Empty State
@@ -41,16 +56,15 @@ struct BraindumpHomeView: View {
     private var emptyState: some View {
         VStack(spacing: 14) {
             Text("No Dumps Yet")
-                .font(.subheadline)
+                .font(.headline)
                 .foregroundStyle(.secondary)
 
-            Text("Tap + to write or draw your first braindump.")
+            Text("Tap + to write, speak, or draw your first braindump.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(AppTheme.appGradient.ignoresSafeArea())
     }
 
     // MARK: - Entries List
@@ -60,27 +74,44 @@ struct BraindumpHomeView: View {
             ForEach(entries) { entry in
                 NavigationLink {
                     BraindumpDetailView(entry: entry)
+                        .toolbar(.hidden, for: .tabBar)
                 } label: {
                     entryRow(entry)
                 }
+                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                    Button(role: .destructive) {
+                        deleteEntry(entry)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
+                .contextMenu {
+                    Button(role: .destructive) {
+                        deleteEntry(entry)
+                    } label: {
+                        Label("Delete Dump", systemImage: "trash")
+                    }
+                }
             }
-            .onDelete(perform: deleteEntry)
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
-        .background(AppTheme.appGradient.ignoresSafeArea())
     }
 
     private func entryRow(_ entry: BrainDumpEntry) -> some View {
         HStack(spacing: 14) {
-            // Thumbnail
+            // Thumbnail or icon
             if let data = entry.drawingData, !data.isEmpty,
-               let drawing = try? PKDrawing(data: data) {
-                let image = drawing.image(from: drawing.bounds, scale: UIScreen.main.scale)
+               let drawing = try? PKDrawing(data: data), !drawing.strokes.isEmpty {
+                let drawingBounds = drawing.bounds
+                let safeRect = (drawingBounds.isNull || drawingBounds.isInfinite)
+                    ? CGRect(x: 0, y: 0, width: 300, height: 300)
+                    : drawingBounds
+                let image = drawing.image(from: safeRect, scale: 2.0)
                 Image(uiImage: image)
                     .resizable()
                     .aspectRatio(contentMode: .fit)
-                    .frame(width: 52, height: 52)
+                    .frame(width: 44, height: 44)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(Color(.systemGray6))
@@ -90,11 +121,12 @@ struct BraindumpHomeView: View {
                 Image(systemName: "doc.text.fill")
                     .font(.title3)
                     .foregroundStyle(Color.accentColor)
-                    .frame(width: 52, height: 52)
+                    .frame(width: 44, height: 44)
                     .background(
                         RoundedRectangle(cornerRadius: 8, style: .continuous)
                             .fill(Color.accentColor.opacity(0.12))
                     )
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -102,39 +134,33 @@ struct BraindumpHomeView: View {
                 if let title = entry.title, !title.isEmpty {
                     Text(title)
                         .font(.body)
-                        .fontWeight(.medium)
+                        .fontWeight(.semibold)
                         .lineLimit(1)
                         .foregroundStyle(.primary)
                 } else if !entry.content.isEmpty {
                     Text(entry.content)
                         .font(.body)
-                        .lineLimit(2)
+                        .lineLimit(1)
                         .foregroundStyle(.primary)
                 } else {
-                    Text("Drawing")
+                    Text("Drawing Note")
                         .font(.body)
+                        .fontWeight(.medium)
                         .foregroundStyle(.primary)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Text(entry.createdAt, format: .dateTime.day().month(.abbreviated).hour().minute())
                         .font(.caption)
                         .foregroundStyle(.secondary)
-
-                    if entry.drawingData != nil && !entry.content.isEmpty {
-                        Label("Drawing", systemImage: "hand.draw")
-                            .font(.caption2)
-                            .foregroundStyle(.tertiary)
-                    }
                 }
             }
-
         }
         .padding(.vertical, 4)
     }
 
-    private func deleteEntry(at offsets: IndexSet) {
-        for entry in offsets.map({ entries[$0] }) {
+    private func deleteEntry(_ entry: BrainDumpEntry) {
+        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
             store.deleteBrainDumpEntry(entry)
         }
     }
