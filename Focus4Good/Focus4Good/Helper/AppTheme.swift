@@ -344,3 +344,29 @@ extension View {
             .background(TabBarVisibilityHandler(isHidden: false))
     }
 }
+
+// MARK: - Pomodoro Play Button
+
+struct PomodoroPlayButton: View {
+    var size: CGFloat = 40
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(AppTheme.orange.opacity(0.08))
+                Circle()
+                    .stroke(AppTheme.orange, lineWidth: 1.75)
+                Image(systemName: "play.fill")
+                    .font(.system(size: size * 0.38, weight: .bold))
+                    .foregroundStyle(AppTheme.orange)
+                    .offset(x: 1)
+            }
+            .frame(width: size, height: size)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Start focus timer")
+    }
+}

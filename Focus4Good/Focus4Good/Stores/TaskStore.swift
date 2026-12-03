@@ -24,6 +24,106 @@ class TaskStore {
     func tasks(for category: TaskCategory) -> [UserTask] {
         tasks.filter { $0.categoryId == category.id }
     }
+
+    // MARK: - Upcoming Task & Chronological Sorting Helpers
+
+    /// Minutes since midnight (0...1439) for comparing `scheduledTime` values independent of base date.
+    static func timeOfDayMinutes(for date: Date) -> Int {
+        let comps = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (comps.hour ?? 0) * 60 + (comps.minute ?? 0)
+    }
+
+    /// Chronologically compares two optional `scheduledTime` values (timed tasks before untimed, then `createdAt`).
+    static func sortChronologically(_ lhs: UserTask, _ rhs: UserTask) -> Bool {
+        switch (lhs.scheduledTime, rhs.scheduledTime) {
+        case let (t1?, t2?):
+            let m1 = timeOfDayMinutes(for: t1)
+            let m2 = timeOfDayMinutes(for: t2)
+            if m1 != m2 { return m1 < m2 }
+            return lhs.createdAt < rhs.createdAt
+        case (_?, nil):
+            return true
+        case (nil, _?):
+            return false
+        case (nil, nil):
+            return lhs.createdAt < rhs.createdAt
+        }
+    }
+
+    /// Returns the next upcoming incomplete task (and the calendar day it occurs on), considering
+    /// scheduled tasks chronologically and skipping completed or blank-title tasks.
+    func nextUpcomingTask(referenceDate: Date = Date()) -> (task: UserTask, scheduledDay: Date)? {
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: referenceDate)
+        let nowMinutes = Self.timeOfDayMinutes(for: referenceDate)
+
+        func isValidIncomplete(_ task: UserTask, on day: Date) -> Bool {
+            !task.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty &&
+            !isTaskCompleted(task, on: day)
+        }
+
+        // 1. Today's upcoming timed tasks (>= current time)
+        let todayIncomplete = tasks(for: todayStart).filter { isValidIncomplete($0, on: todayStart) }
+        let futureTimedToday = todayIncomplete
+            .filter { task in
+                guard let time = task.scheduledTime else { return false }
+                return Self.timeOfDayMinutes(for: time) >= nowMinutes
+            }
+            .sorted(by: Self.sortChronologically)
+        if let first = futureTimedToday.first {
+            return (first, todayStart)
+        }
+
+        // 2. Today's anytime tasks (no scheduled time)
+        let anytimeToday = todayIncomplete
+            .filter { $0.scheduledTime == nil }
+            .sorted { $0.createdAt < $1.createdAt }
+        if let first = anytimeToday.first {
+            return (first, todayStart)
+        }
+
+        // 3. Future days within a 60-day horizon (timed chronologically, then anytime)
+        for dayOffset in 1...60 {
+            guard let day = cal.date(byAdding: .day, value: dayOffset, to: todayStart) else { continue }
+            let dayIncomplete = tasks(for: day)
+                .filter { isValidIncomplete($0, on: day) }
+                .sorted(by: Self.sortChronologically)
+            if let first = dayIncomplete.first {
+                return (first, day)
+            }
+        }
+
+        // 4. Any non-repeating incomplete tasks scheduled beyond the 60-day horizon
+        if let horizonEnd = cal.date(byAdding: .day, value: 60, to: todayStart) {
+            let farFuture = tasks
+                .filter { task in
+                    guard task.repeatType == .never,
+                          !task.isCompleted,
+                          !task.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                          let scheduled = task.scheduledDate else { return false }
+                    return cal.startOfDay(for: scheduled) > horizonEnd
+                }
+                .sorted { lhs, rhs in
+                    let d1 = cal.startOfDay(for: lhs.scheduledDate!)
+                    let d2 = cal.startOfDay(for: rhs.scheduledDate!)
+                    if d1 != d2 { return d1 < d2 }
+                    return Self.sortChronologically(lhs, rhs)
+                }
+            if let first = farFuture.first, let day = first.scheduledDate {
+                return (first, cal.startOfDay(for: day))
+            }
+        }
+
+        // 5. Fallback to earlier incomplete timed tasks from today if nothing else is upcoming
+        let earlierToday = todayIncomplete
+            .filter { $0.scheduledTime != nil }
+            .sorted(by: Self.sortChronologically)
+        if let first = earlierToday.first {
+            return (first, todayStart)
+        }
+
+        return nil
+    }
     
     // MARK: - Filter Tasks for a Specific Date
     func tasks(for date: Date) -> [UserTask] {

@@ -7,26 +7,30 @@ struct ScheduleView: View {
     @State private var selectedTask: UserTask?
 
     @State private var selectedDate: Date = Date()
-
-
+    @State private var isUpcomingExpanded = true
+    @State private var isAnytimeExpanded = true
+    @State private var isCompletedExpanded = true
 
     private var tasksForSelectedDate: [UserTask] {
         taskStore.tasks(for: selectedDate)
-            .sorted { task1, task2 in
-                let c1 = taskStore.isTaskCompleted(task1, on: selectedDate)
-                let c2 = taskStore.isTaskCompleted(task2, on: selectedDate)
-                if c1 != c2 {
-                    return !c1 && c2
-                }
-                if let time1 = task1.scheduledTime, let time2 = task2.scheduledTime {
-                    return time1 < time2
-                } else if task1.scheduledTime != nil {
-                    return true
-                } else if task2.scheduledTime != nil {
-                    return false
-                }
-                return task1.createdAt < task2.createdAt
-            }
+    }
+
+    private var upcomingTasks: [UserTask] {
+        tasksForSelectedDate
+            .filter { !taskStore.isTaskCompleted($0, on: selectedDate) && $0.scheduledTime != nil }
+            .sorted(by: TaskStore.sortChronologically)
+    }
+
+    private var anytimeTasks: [UserTask] {
+        tasksForSelectedDate
+            .filter { !taskStore.isTaskCompleted($0, on: selectedDate) && $0.scheduledTime == nil }
+            .sorted { $0.createdAt < $1.createdAt }
+    }
+
+    private var completedTasks: [UserTask] {
+        tasksForSelectedDate
+            .filter { taskStore.isTaskCompleted($0, on: selectedDate) }
+            .sorted(by: TaskStore.sortChronologically)
     }
 
     var body: some View {
@@ -35,7 +39,7 @@ struct ScheduleView: View {
 
             VStack(spacing: 0) {
                 calendarView
-                
+
                 Group {
                     if tasksForSelectedDate.isEmpty {
                         emptyDayState
@@ -166,31 +170,125 @@ struct ScheduleView: View {
 
     private var taskList: some View {
         List {
-            Section {
-                ForEach(tasksForSelectedDate) { task in
-                    TaskRowView(task: task, date: selectedDate, selectedTask: $selectedTask)
-                        .listRowBackground(AppTheme.cardBg)
-                }
-                .onDelete { indexSet in
-                    for index in indexSet {
-                        let taskToDelete = tasksForSelectedDate[index]
-                        Task { await taskStore.deleteTask(taskToDelete) }
+            if !upcomingTasks.isEmpty {
+                Section {
+                    if isUpcomingExpanded {
+                        ForEach(upcomingTasks) { task in
+                            TaskRowView(task: task, date: selectedDate, selectedTask: $selectedTask)
+                                .listRowBackground(AppTheme.cardBg)
+                        }
+                        .onDelete { indexSet in
+                            deleteTasks(at: indexSet, from: upcomingTasks)
+                        }
                     }
+                } header: {
+                    collapsibleSectionHeader(
+                        title: "Upcoming",
+                        count: upcomingTasks.count,
+                        icon: "clock.fill",
+                        iconColor: AppTheme.orange,
+                        isExpanded: $isUpcomingExpanded
+                    )
                 }
-            } header: {
-                HStack {
-                    Text(selectedDate.formatted(date: .abbreviated, time: .omitted))
-                        .font(.headline).foregroundStyle(AppTheme.warmTextPrimary).textCase(nil)
-                    Spacer()
-                    let remaining = tasksForSelectedDate.filter { !taskStore.isTaskCompleted($0, on: selectedDate) }.count
-                    if remaining > 0 {
-                        Text("\(remaining) Remaining").font(.caption.bold()).foregroundStyle(AppTheme.orange)
+            }
+
+            if !anytimeTasks.isEmpty {
+                Section {
+                    if isAnytimeExpanded {
+                        ForEach(anytimeTasks) { task in
+                            TaskRowView(task: task, date: selectedDate, selectedTask: $selectedTask)
+                                .listRowBackground(AppTheme.cardBg)
+                        }
+                        .onDelete { indexSet in
+                            deleteTasks(at: indexSet, from: anytimeTasks)
+                        }
                     }
+                } header: {
+                    collapsibleSectionHeader(
+                        title: "Anytime",
+                        count: anytimeTasks.count,
+                        icon: "sun.max.fill",
+                        iconColor: AppTheme.amber,
+                        isExpanded: $isAnytimeExpanded
+                    )
+                }
+            }
+
+            if !completedTasks.isEmpty {
+                Section {
+                    if isCompletedExpanded {
+                        ForEach(completedTasks) { task in
+                            TaskRowView(task: task, date: selectedDate, selectedTask: $selectedTask)
+                                .listRowBackground(AppTheme.cardBg)
+                        }
+                        .onDelete { indexSet in
+                            deleteTasks(at: indexSet, from: completedTasks)
+                        }
+                    }
+                } header: {
+                    collapsibleSectionHeader(
+                        title: "Completed",
+                        count: completedTasks.count,
+                        icon: "checkmark.circle.fill",
+                        iconColor: AppTheme.sage,
+                        isExpanded: $isCompletedExpanded
+                    )
                 }
             }
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .safeAreaInset(edge: .bottom) {
+            Color.clear.frame(height: 84)
+        }
+    }
+
+    private func collapsibleSectionHeader(
+        title: String,
+        count: Int,
+        icon: String,
+        iconColor: Color,
+        isExpanded: Binding<Bool>
+    ) -> some View {
+        Button {
+            withAnimation(.easeInOut(duration: 0.2)) {
+                isExpanded.wrappedValue.toggle()
+            }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: icon)
+                    .font(.caption.bold())
+                    .foregroundStyle(iconColor)
+
+                Text(title)
+                    .font(.headline)
+                    .foregroundStyle(AppTheme.warmTextPrimary)
+                    .textCase(nil)
+
+                Text("\(count)")
+                    .font(.caption2.bold())
+                    .foregroundStyle(AppTheme.warmTextSecondary)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 2)
+                    .background(Capsule().fill(Color.white.opacity(0.7)))
+
+                Spacer()
+
+                Image(systemName: "chevron.down")
+                    .font(.caption.bold())
+                    .foregroundStyle(AppTheme.warmTextSecondary)
+                    .rotationEffect(.degrees(isExpanded.wrappedValue ? 0 : -90))
+            }
+            .padding(.vertical, 2)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func deleteTasks(at indexSet: IndexSet, from source: [UserTask]) {
+        for index in indexSet where source.indices.contains(index) {
+            let taskToDelete = source[index]
+            Task { await taskStore.deleteTask(taskToDelete) }
+        }
     }
 
     // MARK: - Floating Add Button (only shown when tasks exist)
@@ -264,10 +362,9 @@ struct TaskRowView: View {
             Spacer()
 
             if !isCompleted {
-                Button { selectedTask = task } label: {
-                    Image(systemName: "timer").font(.title3).foregroundStyle(AppTheme.orange)
+                PomodoroPlayButton(size: 38) {
+                    selectedTask = task
                 }
-                .buttonStyle(.plain)
             }
         }
         .padding(.vertical, 4)
