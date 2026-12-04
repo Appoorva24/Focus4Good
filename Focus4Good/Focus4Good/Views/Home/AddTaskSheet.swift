@@ -6,6 +6,7 @@ struct AddTaskSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var initialDate: Date?
+    var editingTask: UserTask?
 
     @State private var title = ""
     @State private var isDateEnabled = true
@@ -15,14 +16,33 @@ struct AddTaskSheet: View {
     @State private var isTimeEnabled = false
     @State private var selectedTime = Date()
     @State private var repeatType: UserTask.RepeatType = .never
+    @State private var priority: UserTask.Priority = .none
     @State private var difficulty: UserTask.Difficulty = .none
     @State private var estimatedDuration = 25
 
-    init(initialDate: Date? = nil) {
+    private var isEditing: Bool { editingTask != nil }
+
+    init(initialDate: Date? = nil, editingTask: UserTask? = nil) {
         self.initialDate = initialDate
-        let date = initialDate ?? Date()
-        _selectedDate = State(initialValue: date)
-        _isDateEnabled = State(initialValue: true)
+        self.editingTask = editingTask
+        if let task = editingTask {
+            let baseDate = task.scheduledDate ?? initialDate ?? Date()
+            _title = State(initialValue: task.title)
+            _isDateEnabled = State(initialValue: task.scheduledDate != nil)
+            _selectedDate = State(initialValue: baseDate)
+            _isEndDateEnabled = State(initialValue: task.endDate != nil)
+            _endDate = State(initialValue: task.endDate ?? baseDate)
+            _isTimeEnabled = State(initialValue: task.scheduledTime != nil)
+            _selectedTime = State(initialValue: task.scheduledTime ?? Date())
+            _repeatType = State(initialValue: task.repeatType)
+            _priority = State(initialValue: task.priority)
+            _difficulty = State(initialValue: task.difficulty)
+            _estimatedDuration = State(initialValue: task.estimatedDuration ?? 25)
+        } else {
+            let date = initialDate ?? Date()
+            _selectedDate = State(initialValue: date)
+            _isDateEnabled = State(initialValue: true)
+        }
     }
 
     var body: some View {
@@ -90,6 +110,19 @@ struct AddTaskSheet: View {
                     }
                     
                     Menu {
+                        ForEach(UserTask.Priority.allCases, id: \.self) { level in
+                            Button(level.displayName) { priority = level }
+                        }
+                    } label: {
+                        HStack {
+                            Label("Priority", systemImage: "flag").foregroundStyle(AppTheme.warmTextPrimary)
+                            Spacer()
+                            Text(priority.displayName).foregroundStyle(AppTheme.warmTextPrimary)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(AppTheme.warmTextSecondary)
+                        }
+                    }
+
+                    Menu {
                         ForEach(UserTask.Difficulty.allCases, id: \.self) { diff in
                             Button(diff.displayName) { difficulty = diff }
                         }
@@ -117,7 +150,7 @@ struct AddTaskSheet: View {
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
-            .navigationTitle("Add Task")
+            .navigationTitle(isEditing ? "Edit Task" : "Add Task")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
@@ -128,12 +161,13 @@ struct AddTaskSheet: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
+                    let isInvalid = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                     Button { saveTask() } label: {
                         Image(systemName: "checkmark")
                             .fontWeight(.semibold)
-                            .foregroundStyle(title.isEmpty ? AppTheme.warmTextSecondary : AppTheme.orange)
+                            .foregroundStyle(isInvalid ? AppTheme.warmTextSecondary : AppTheme.orange)
                     }
-                    .disabled(title.isEmpty)
+                    .disabled(isInvalid)
                 }
             }
             }
@@ -168,27 +202,41 @@ struct AddTaskSheet: View {
     private func saveTask() {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return }
-        
-        let userId = userStore.currentUser?.id ?? DummyData.currentUser.id
-        
-        let task = UserTask(
-            userId: userId,
-            categoryId: nil,
-            title: trimmedTitle,
-            scheduledDate: isDateEnabled ? selectedDate : (initialDate ?? Date()),
-            endDate: isEndDateEnabled ? endDate : nil,
-            scheduledTime: isTimeEnabled ? selectedTime : nil,
-            repeatType: repeatType,
-            priority: .none,
-            difficulty: difficulty,
-            isCompleted: false,
-            estimatedDuration: estimatedDuration,
-            createdAt: Date()
-        )
-        
+
+        let resolvedDate: Date? = isDateEnabled ? selectedDate : nil
+        let resolvedEndDate: Date? = isEndDateEnabled ? endDate : nil
+        let resolvedTime: Date? = isTimeEnabled ? selectedTime : nil
+
         Task {
             taskStore.errorMessage = nil
-            await taskStore.addTask(task)
+            if var existing = editingTask {
+                existing.title = trimmedTitle
+                existing.scheduledDate = resolvedDate
+                existing.endDate = resolvedEndDate
+                existing.scheduledTime = resolvedTime
+                existing.repeatType = repeatType
+                existing.priority = priority
+                existing.difficulty = difficulty
+                existing.estimatedDuration = estimatedDuration
+                await taskStore.updateTask(existing)
+            } else {
+                let userId = userStore.currentUser?.id ?? DummyData.currentUser.id
+                let task = UserTask(
+                    userId: userId,
+                    categoryId: nil,
+                    title: trimmedTitle,
+                    scheduledDate: resolvedDate,
+                    endDate: resolvedEndDate,
+                    scheduledTime: resolvedTime,
+                    repeatType: repeatType,
+                    priority: priority,
+                    difficulty: difficulty,
+                    isCompleted: false,
+                    estimatedDuration: estimatedDuration,
+                    createdAt: Date()
+                )
+                await taskStore.addTask(task)
+            }
             await MainActor.run {
                 dismiss()
             }

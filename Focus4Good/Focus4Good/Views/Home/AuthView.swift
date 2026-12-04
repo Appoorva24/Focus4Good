@@ -1,9 +1,11 @@
+import AuthenticationServices
 import SwiftUI
 
 // MARK: - AuthView
 
 struct AuthView: View {
     @Environment(UserStore.self) private var userStore
+    @StateObject private var auth = AuthManager()
 
     /// Called by Focus4GoodApp when authentication succeeds
     let onSuccess: () -> Void
@@ -112,7 +114,7 @@ struct AuthView: View {
                 .padding(.horizontal, 24)
 
                 // ── Error Message ─────────────────────────────
-                if let error = userStore.errorMessage {
+                if let error = auth.errorMessage ?? userStore.errorMessage {
                     HStack(spacing: 6) {
                         Image(systemName: "exclamationmark.circle.fill")
                             .font(.caption)
@@ -177,9 +179,34 @@ struct AuthView: View {
                     )
                     .shadow(color: isFormValid ? AppTheme.orange.opacity(0.3) : .clear, radius: 10, y: 4)
                 }
-                .disabled(userStore.isLoading)
+                .disabled(userStore.isLoading || auth.isLoading)
                 .padding(.horizontal, 24)
                 .animation(.easeInOut(duration: 0.2), value: isFormValid)
+
+                // ── "or" Divider ──────────────────────────────
+                HStack(spacing: 12) {
+                    Rectangle()
+                        .fill(AppTheme.warmTextSecondary.opacity(0.25))
+                        .frame(height: 1)
+                    Text("or")
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.warmTextSecondary)
+                    Rectangle()
+                        .fill(AppTheme.warmTextSecondary.opacity(0.25))
+                        .frame(height: 1)
+                }
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
+
+                // ── Sign in with Apple ────────────────────────
+                SignInWithAppleButton(.continue, onRequest: auth.prepare) { result in
+                    Task { await auth.handleApple(result) }
+                }
+                .signInWithAppleButtonStyle(.black)
+                .frame(height: 54)
+                .clipShape(Capsule())
+                .disabled(auth.isLoading)
+                .padding(.horizontal, 24)
 
                 Spacer(minLength: 20)
 
@@ -192,6 +219,7 @@ struct AuthView: View {
                         password = ""
                         confirmPassword = ""
                         userStore.errorMessage = nil
+                        auth.errorMessage = nil
                     }
                 } label: {
                     HStack(spacing: 4) {

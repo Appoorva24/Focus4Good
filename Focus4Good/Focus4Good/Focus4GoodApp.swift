@@ -1,3 +1,4 @@
+import Supabase
 import SwiftUI
 
 // MARK: - App State Machine
@@ -69,6 +70,28 @@ struct Focus4GoodApp: App {
                     appState = .app
                 } else if appState == .app {
                     appState = .auth
+                }
+            }
+            .task {
+                for await (event, session) in SupabaseManager.shared.client.auth.authStateChanges {
+                    if [.initialSession, .signedIn, .signedOut].contains(event) {
+                        if let session {
+                            if userStore.currentUser?.id != session.user.id {
+                                await userStore.restoreSession()
+                            } else {
+                                userStore.isAuthenticated = true
+                            }
+                            if appState == .auth {
+                                appState = .app
+                            }
+                        } else if event == .signedOut {
+                            userStore.currentUser = nil
+                            userStore.isAuthenticated = false
+                            if appState == .app {
+                                appState = .auth
+                            }
+                        }
+                    }
                 }
             }
             .onAppear {

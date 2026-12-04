@@ -65,10 +65,6 @@ struct ASMRPlayerView: View {
                     dismiss()
                 } label: {
                     Image(systemName: "xmark")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(AppTheme.warmTextPrimary)
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(.ultraThinMaterial))
                 }
             }
         }

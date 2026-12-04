@@ -351,6 +351,59 @@ class TaskStore {
     }
     
     // MARK: - Update Task
+    private struct TaskUpdatePayload: Encodable {
+        let categoryId: UUID?
+        let title: String
+        let scheduledDate: String?
+        let endDate: String?
+        let scheduledTime: String?
+        let repeatType: UserTask.RepeatType
+        let priority: UserTask.Priority
+        let difficulty: UserTask.Difficulty
+        let isCompleted: Bool
+        let estimatedDuration: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case categoryId = "category_id"
+            case title
+            case scheduledDate = "scheduled_date"
+            case endDate = "end_date"
+            case scheduledTime = "scheduled_time"
+            case repeatType = "repeat_type"
+            case priority
+            case difficulty
+            case isCompleted = "is_completed"
+            case estimatedDuration = "estimated_duration"
+        }
+
+        init(task: UserTask) {
+            self.categoryId = task.categoryId
+            self.title = task.title
+            self.scheduledDate = task.scheduledDate.map { SupabaseDateCoding.encodeDateOnly($0) }
+            self.endDate = task.endDate.map { SupabaseDateCoding.encodeDateOnly($0) }
+            self.scheduledTime = task.scheduledTime.map { SupabaseDateCoding.encodeTimeOnly($0) }
+            self.repeatType = task.repeatType
+            self.priority = task.priority
+            self.difficulty = task.difficulty
+            self.isCompleted = task.isCompleted
+            self.estimatedDuration = task.estimatedDuration
+        }
+
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(categoryId, forKey: .categoryId)
+            try c.encode(title, forKey: .title)
+            try c.encode(scheduledDate, forKey: .scheduledDate)
+            try c.encode(endDate, forKey: .endDate)
+            try c.encode(scheduledTime, forKey: .scheduledTime)
+            try c.encode(repeatType, forKey: .repeatType)
+            try c.encode(priority, forKey: .priority)
+            try c.encode(difficulty, forKey: .difficulty)
+            try c.encode(isCompleted, forKey: .isCompleted)
+            try c.encode(estimatedDuration, forKey: .estimatedDuration)
+        }
+    }
+
     func updateTask(_ task: UserTask) async {
         let normalized = normalizeTaskDates(task)
         if let index = tasks.firstIndex(where: { $0.id == normalized.id }) {
@@ -363,9 +416,10 @@ class TaskStore {
         }
         
         do {
+            let payload = TaskUpdatePayload(task: normalized)
             try await client
                 .from("tasks")
-                .update(normalized)
+                .update(payload)
                 .eq("id", value: normalized.id.uuidString)
                 .execute()
         } catch {

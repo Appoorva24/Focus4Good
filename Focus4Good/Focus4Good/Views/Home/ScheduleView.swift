@@ -4,6 +4,8 @@ struct ScheduleView: View {
     @Environment(TaskStore.self) private var taskStore
     @Environment(UserStore.self) private var userStore
     @State private var showAddTask = false
+    @State private var showScanNotes = false
+    @State private var taskToEdit: UserTask?
     @State private var selectedTask: UserTask?
 
     @State private var selectedDate: Date = Date()
@@ -34,27 +36,36 @@ struct ScheduleView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            AppTheme.pageGradient.ignoresSafeArea()
+        VStack(spacing: 0) {
+            Text("Schedule")
+                .font(.largeTitle.bold())
+                .foregroundStyle(AppTheme.warmTextPrimary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
 
-            VStack(spacing: 0) {
-                calendarView
+            calendarView
 
-                Group {
-                    if tasksForSelectedDate.isEmpty {
-                        emptyDayState
-                    } else {
-                        taskList
-                    }
-                }
+            if tasksForSelectedDate.isEmpty {
+                emptyDayState
+            } else {
+                taskList
             }
-
-            floatingAddButton
         }
-        .navigationTitle("Schedule")
-        .navigationBarTitleDisplayMode(.large)
+        .background(AppTheme.pageGradient.ignoresSafeArea())
+        .overlay(alignment: .bottomTrailing) {
+            floatingActionButtons
+        }
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showAddTask) {
             AddTaskSheet(initialDate: selectedDate)
+        }
+        .sheet(isPresented: $showScanNotes) {
+            ScanNotesView()
+        }
+        .sheet(item: $taskToEdit) { task in
+            AddTaskSheet(initialDate: selectedDate, editingTask: task)
         }
 
         .navigationDestination(item: $selectedTask) { task in
@@ -174,8 +185,13 @@ struct ScheduleView: View {
                 Section {
                     if isUpcomingExpanded {
                         ForEach(upcomingTasks) { task in
-                            TaskRowView(task: task, date: selectedDate, selectedTask: $selectedTask)
-                                .listRowBackground(AppTheme.cardBg)
+                            TaskRowView(
+                                task: task,
+                                date: selectedDate,
+                                selectedTask: $selectedTask,
+                                onEdit: { taskToEdit = task }
+                            )
+                            .listRowBackground(AppTheme.cardBg)
                         }
                         .onDelete { indexSet in
                             deleteTasks(at: indexSet, from: upcomingTasks)
@@ -196,8 +212,13 @@ struct ScheduleView: View {
                 Section {
                     if isAnytimeExpanded {
                         ForEach(anytimeTasks) { task in
-                            TaskRowView(task: task, date: selectedDate, selectedTask: $selectedTask)
-                                .listRowBackground(AppTheme.cardBg)
+                            TaskRowView(
+                                task: task,
+                                date: selectedDate,
+                                selectedTask: $selectedTask,
+                                onEdit: { taskToEdit = task }
+                            )
+                            .listRowBackground(AppTheme.cardBg)
                         }
                         .onDelete { indexSet in
                             deleteTasks(at: indexSet, from: anytimeTasks)
@@ -218,8 +239,13 @@ struct ScheduleView: View {
                 Section {
                     if isCompletedExpanded {
                         ForEach(completedTasks) { task in
-                            TaskRowView(task: task, date: selectedDate, selectedTask: $selectedTask)
-                                .listRowBackground(AppTheme.cardBg)
+                            TaskRowView(
+                                task: task,
+                                date: selectedDate,
+                                selectedTask: $selectedTask,
+                                onEdit: { taskToEdit = task }
+                            )
+                            .listRowBackground(AppTheme.cardBg)
                         }
                         .onDelete { indexSet in
                             deleteTasks(at: indexSet, from: completedTasks)
@@ -239,7 +265,7 @@ struct ScheduleView: View {
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .bottom) {
-            Color.clear.frame(height: 84)
+            Color.clear.frame(height: 136)
         }
     }
 
@@ -291,17 +317,43 @@ struct ScheduleView: View {
         }
     }
 
-    // MARK: - Floating Add Button (only shown when tasks exist)
+    // MARK: - Floating Action Buttons (OCR above Add Task)
 
-    private var floatingAddButton: some View {
-        Button { showAddTask = true } label: {
-            Image(systemName: "plus")
-                .font(.title2.bold()).foregroundStyle(.white)
-                .frame(width: 56, height: 56)
-                .background(Circle().fill(AppTheme.orange))
-                .shadow(color: AppTheme.orange.opacity(0.4), radius: 8, x: 0, y: 4)
+    private var floatingActionButtons: some View {
+        VStack(spacing: 14) {
+            Button {
+                showScanNotes = true
+            } label: {
+                Image(systemName: "doc.text.viewfinder")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(AppTheme.orange)
+                    .frame(width: 50, height: 50)
+                    .background(
+                        Circle()
+                            .fill(Color(hex: "FFF7ED"))
+                            .overlay(
+                                Circle()
+                                    .stroke(AppTheme.orange.opacity(0.65), lineWidth: 1.5)
+                            )
+                    )
+                    .shadow(color: AppTheme.orange.opacity(0.22), radius: 7, x: 0, y: 3)
+            }
+            .accessibilityLabel("Scan handwritten notes")
+
+            Button {
+                showAddTask = true
+            } label: {
+                Image(systemName: "plus")
+                    .font(.title2.bold())
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(Circle().fill(AppTheme.orange))
+                    .shadow(color: AppTheme.orange.opacity(0.4), radius: 8, x: 0, y: 4)
+            }
+            .accessibilityLabel("Add task")
         }
-        .padding(.trailing, 24).padding(.bottom, 32)
+        .padding(.trailing, 24)
+        .padding(.bottom, 32)
     }
 }
 
@@ -309,6 +361,7 @@ struct TaskRowView: View {
     let task: UserTask
     let date: Date
     @Binding var selectedTask: UserTask?
+    var onEdit: () -> Void
     @Environment(TaskStore.self) private var taskStore
 
     private var isCompleted: Bool {
@@ -331,35 +384,43 @@ struct TaskRowView: View {
             }
             .buttonStyle(.plain)
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(task.title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(isCompleted ? AppTheme.warmTextSecondary : AppTheme.warmTextPrimary)
-                    .strikethrough(isCompleted)
-                    .lineLimit(1)
+            Button {
+                onEdit()
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(task.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(isCompleted ? AppTheme.warmTextSecondary : AppTheme.warmTextPrimary)
+                            .strikethrough(isCompleted)
+                            .lineLimit(1)
 
-                HStack(spacing: 8) {
-                    if task.repeatType != .never {
-                        tagView(task.repeatType.displayName, color: .purple)
-                    }
-                    if let time = task.scheduledTime {
-                        HStack(spacing: 3) {
-                            Image(systemName: "clock").font(.caption2)
-                            Text(time.formatted(.dateTime.hour().minute())).font(.caption)
+                        HStack(spacing: 8) {
+                            if task.repeatType != .never {
+                                tagView(task.repeatType.displayName, color: .purple)
+                            }
+                            if let time = task.scheduledTime {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "clock").font(.caption2)
+                                    Text(time.formatted(.dateTime.hour().minute())).font(.caption)
+                                }
+                                .foregroundStyle(AppTheme.warmTextSecondary)
+                            }
+                            if let duration = task.estimatedDuration {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "timer").font(.caption2)
+                                    Text("\(duration)m").font(.caption)
+                                }
+                                .foregroundStyle(AppTheme.warmTextSecondary)
+                            }
                         }
-                        .foregroundStyle(AppTheme.warmTextSecondary)
                     }
-                    if let duration = task.estimatedDuration {
-                        HStack(spacing: 3) {
-                            Image(systemName: "timer").font(.caption2)
-                            Text("\(duration)m").font(.caption)
-                        }
-                        .foregroundStyle(AppTheme.warmTextSecondary)
-                    }
+
+                    Spacer(minLength: 8)
                 }
+                .contentShape(Rectangle())
             }
-
-            Spacer()
+            .buttonStyle(.plain)
 
             if !isCompleted {
                 PomodoroPlayButton(size: 38) {
@@ -368,6 +429,19 @@ struct TaskRowView: View {
             }
         }
         .padding(.vertical, 4)
+        .contextMenu {
+            Button {
+                onEdit()
+            } label: {
+                Label("Edit Task", systemImage: "pencil")
+            }
+
+            Button(role: .destructive) {
+                Task { await taskStore.deleteTask(task) }
+            } label: {
+                Label("Delete Task", systemImage: "trash")
+            }
+        }
     }
 
     private func tagView(_ text: String, color: Color) -> some View {

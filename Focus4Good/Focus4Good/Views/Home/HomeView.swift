@@ -49,15 +49,16 @@ struct HomeView: View {
             GeometryReader { geo in
                 let hPad: CGFloat = 20
                 let topPad: CGFloat = 12
-                let bottomPad: CGFloat = 16
-                let spacing: CGFloat = 16
+                let bottomPad: CGFloat = 36
+                let spacing: CGFloat = 14
                 let cardW = max(0, geo.size.width - hPad * 2)
-                let statsH = max(165, min(geo.size.height * 0.28, 215))
-                let ngoH = max(210, min(geo.size.height * 0.38, 290))
+                let statsH = max(144, min(geo.size.height * 0.23, 162))
+                let ngoH = max(210, min(geo.size.height * 0.36, 280))
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: spacing) {
-                        unifiedPlannerCard(width: cardW)
+                        plannerHeroCard(width: cardW)
+                        rescueMeCard(width: cardW)
                         statsRow(height: statsH)
                         ngoConnectCard(height: ngoH, width: cardW)
                     }
@@ -157,111 +158,102 @@ struct HomeView: View {
     }
 
     // ─────────────────────────────────────────────────────────────────
-    // MARK: - Unified Planner Card
+    // MARK: - Planner Hero Card
     // ─────────────────────────────────────────────────────────────────
 
     @ViewBuilder
-    private func unifiedPlannerCard(width: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // SECTION 1 — Main Planner
-            plannerIntroSection(width: width)
-                .padding(.horizontal, 18)
-                .padding(.top, 18)
-                .padding(.bottom, 16)
-                .background(
-                    ZStack(alignment: .topTrailing) {
-                        LinearGradient(
-                            colors: [Color(hex: "FFF7ED"), Color(hex: "FFEFDF")],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                        Circle()
-                            .fill(AppTheme.orange.opacity(0.09))
-                            .frame(width: 160, height: 160)
-                            .blur(radius: 20)
-                            .offset(x: -width * 0.06, y: -24)
-                            .allowsHitTesting(false)
-                    }
-                )
+    private func plannerHeroCard(width: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            // Subtle warm ambient glow behind the left illustration
+            Circle()
+                .fill(AppTheme.orange.opacity(0.09))
+                .frame(width: 190, height: 190)
+                .blur(radius: 26)
+                .offset(x: -24, y: -26)
+                .allowsHitTesting(false)
 
-            plannerSectionDivider
+            VStack(alignment: .leading, spacing: 0) {
+                // Main Planner Hero Section
+                plannerIntroSection(width: width)
+                    .padding(.horizontal, 18)
+                    .padding(.top, 24)
+                    .padding(.bottom, 22)
 
-            // SECTION 2 — Upcoming Task
-            upcomingTaskSection
-                .padding(.horizontal, 18)
-                .padding(.vertical, 14)
-                .background(Color.white.opacity(0.92))
+                plannerSectionDivider
 
-            plannerSectionDivider
-
-            // SECTION 3 — Rescue Me
-            rescueMeSection
-                .padding(.horizontal, 18)
-                .padding(.top, 14)
-                .padding(.bottom, 16)
-                .background(
-                    LinearGradient(
-                        colors: [Color(hex: "FFF3E4"), Color(hex: "FFE8D1")],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+                // Upcoming Task Section
+                upcomingTaskSection
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 18)
+            }
         }
         .frame(width: width)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .stroke(AppTheme.orange.opacity(0.14), lineWidth: 1)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(Color(hex: "FFF7ED"))
         )
-        .shadow(color: AppTheme.orange.opacity(0.12), radius: 12, x: 0, y: 6)
+        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(AppTheme.orange.opacity(0.16), lineWidth: 1)
+        )
+        .shadow(color: AppTheme.orange.opacity(0.14), radius: 14, x: 0, y: 7)
         .opacity(appeared ? 1 : 0)
         .offset(y: appeared ? 0 : 16)
     }
 
     private var plannerSectionDivider: some View {
         Rectangle()
-            .fill(AppTheme.orange.opacity(0.14))
+            .fill(AppTheme.orange.opacity(0.16))
             .frame(height: 1)
+            .padding(.horizontal, 18)
     }
-
-    // MARK: Section 1 — Main Planner
 
     @ViewBuilder
     private func plannerIntroSection(width: CGFloat) -> some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 14) {
+        let illustrationSize = min(width * 0.39, 148)
+
+        HStack(alignment: .center, spacing: 14) {
+            Image("plannercard")
+                .resizable()
+                .scaledToFit()
+                .frame(width: illustrationSize, height: illustrationSize)
+                .padding(.leading, 4)
+
+            Spacer(minLength: 4)
+
+            VStack(alignment: .trailing, spacing: 14) {
                 Text("Let's plan\nyour day")
-                    .font(.system(size: 24, weight: .bold))
+                    .font(.system(size: 25, weight: .bold))
                     .foregroundStyle(AppTheme.warmTextPrimary)
+                    .multilineTextAlignment(.trailing)
                     .lineSpacing(2)
+                    .minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Button {
                     navigationPath.append(HomeDestination.schedule)
                 } label: {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         Text("Open Planner")
-                            .font(.system(size: 14, weight: .bold))
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .lineLimit(1)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11.5, weight: .semibold))
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 18)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 9)
+                    .fixedSize(horizontal: true, vertical: false)
                     .background(
                         Capsule()
                             .fill(AppTheme.orange)
-                            .shadow(color: AppTheme.orange.opacity(0.3), radius: 8, y: 4)
                     )
+                    .shadow(color: AppTheme.orange.opacity(0.28), radius: 6, x: 0, y: 3)
                 }
                 .buttonStyle(HomeCardButtonStyle())
+                .layoutPriority(1)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            Image("plannercard")
-                .resizable()
-                .scaledToFit()
-                .frame(width: min(width * 0.34, 128), height: min(width * 0.34, 128))
         }
     }
 
@@ -317,15 +309,6 @@ struct HomeView: View {
                         navigationPath.append(HomeDestination.pomodoro(task))
                     }
                 }
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color(hex: "FFF9F3"))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .stroke(AppTheme.orange.opacity(0.14), lineWidth: 1)
-                        )
-                )
             } else {
                 HStack(spacing: 10) {
                     Image(systemName: "checkmark.circle.fill")
@@ -342,11 +325,6 @@ struct HomeView: View {
                     }
                     Spacer()
                 }
-                .padding(12)
-                .background(
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color(hex: "FFF9F3"))
-                )
             }
         }
     }
@@ -369,52 +347,55 @@ struct HomeView: View {
         }
     }
 
-    // MARK: Section 3 — Rescue Me
+    // ─────────────────────────────────────────────────────────────────
+    // MARK: - Separate Rescue Me Card
+    // ─────────────────────────────────────────────────────────────────
 
     @ViewBuilder
-    private var rescueMeSection: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 8) {
-                VStack(alignment: .leading, spacing: 3) {
+    private func rescueMeCard(width: CGFloat) -> some View {
+        Button {
+            showRescueMe = true
+        } label: {
+            HStack(alignment: .center, spacing: 18) {
+                RescueMeQuestionMarksIllustration()
+                    .frame(width: min(width * 0.24, 82), height: 72)
+
+                VStack(alignment: .leading, spacing: 6) {
                     Text("Rescue Me")
                         .font(.system(size: 17, weight: .bold))
                         .foregroundStyle(AppTheme.warmTextPrimary)
 
-                    Text("Match a task to your available time and energy.")
-                        .font(.system(size: 12))
+                    Text("Too many tasks and not sure where to start? We'll help you pick one")
+                        .font(.system(size: 12.5))
                         .foregroundStyle(AppTheme.warmTextSecondary)
-                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .lineSpacing(2.5)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Button {
-                    showRescueMe = true
-                } label: {
-                    HStack(spacing: 5) {
-                        Text("Help Me Choose")
-                            .font(.system(size: 13, weight: .semibold))
-                        Image(systemName: "arrow.right")
-                            .font(.system(size: 11, weight: .bold))
-                    }
-                    .foregroundStyle(AppTheme.orange)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(
-                        Capsule()
-                            .fill(Color.white.opacity(0.88))
-                            .overlay(
-                                Capsule()
-                                    .stroke(AppTheme.orange.opacity(0.4), lineWidth: 1.2)
-                            )
-                    )
-                }
-                .buttonStyle(HomeCardButtonStyle())
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 4)
 
-            RescueMeQuestionMarksIllustration()
-                .frame(width: 96, height: 84)
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(AppTheme.orange.opacity(0.8))
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 18)
+            .frame(width: width)
+            .background(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color(hex: "FFF7ED"))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(AppTheme.orange.opacity(0.14), lineWidth: 1)
+            )
+            .shadow(color: AppTheme.orange.opacity(0.08), radius: 8, x: 0, y: 4)
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
+        .buttonStyle(HomeCardButtonStyle())
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 18)
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -437,8 +418,9 @@ struct HomeView: View {
     private func focusPointsCard(height: CGFloat) -> some View {
         let pointsGoal = 500
         let progress = min(Double(focusPoints) / Double(pointsGoal), 1.0)
+        let ringSize = min(height * 0.48, 72)
 
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             // Header
             HStack(spacing: 6) {
                 Image(systemName: "star.fill")
@@ -448,15 +430,14 @@ struct HomeView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppTheme.warmTextPrimary)
             }
-            .padding(.top, 14)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
 
             // Circular gauge
             ZStack {
                 // Track
                 Circle()
-                    .stroke(AppTheme.orange.opacity(0.12), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .stroke(AppTheme.orange.opacity(0.12), style: StrokeStyle(lineWidth: 7, lineCap: .round))
 
                 // Progress arc
                 Circle()
@@ -468,15 +449,15 @@ struct HomeView: View {
                             startAngle: .degrees(0),
                             endAngle: .degrees(360)
                         ),
-                        style: StrokeStyle(lineWidth: 8, lineCap: .round)
+                        style: StrokeStyle(lineWidth: 7, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
                     .animation(nil, value: progress)
 
                 // Value
-                VStack(spacing: 1) {
+                VStack(spacing: 0) {
                     Text("\(focusPoints)")
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.system(size: 19, weight: .bold, design: .rounded))
                         .foregroundStyle(AppTheme.warmTextPrimary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
@@ -486,15 +467,15 @@ struct HomeView: View {
                         .foregroundStyle(AppTheme.warmTextSecondary)
                 }
             }
-            .frame(width: height * 0.42, height: height * 0.42)
+            .frame(width: ringSize, height: ringSize)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
 
             Text("Keep going!")
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(AppTheme.warmTextSecondary)
-                .padding(.bottom, 14)
         }
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .glassCard(cornerRadius: 18)
@@ -508,8 +489,9 @@ struct HomeView: View {
     @ViewBuilder
     private func todaysGoalCard(height: CGFloat) -> some View {
         let progress = todayGoalProgress
+        let ringSize = min(height * 0.48, 72)
 
-        VStack(spacing: 10) {
+        VStack(spacing: 6) {
             // Header
             HStack(spacing: 6) {
                 Image(systemName: "target")
@@ -519,15 +501,14 @@ struct HomeView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(AppTheme.warmTextPrimary)
             }
-            .padding(.top, 14)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
 
             // Circular gauge
             ZStack {
                 // Track
                 Circle()
-                    .stroke(AppTheme.sage.opacity(0.12), style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .stroke(AppTheme.sage.opacity(0.12), style: StrokeStyle(lineWidth: 7, lineCap: .round))
 
                 // Progress arc
                 Circle()
@@ -539,14 +520,14 @@ struct HomeView: View {
                             startAngle: .degrees(0),
                             endAngle: .degrees(360)
                         ),
-                        style: StrokeStyle(lineWidth: 8, lineCap: .round)
+                        style: StrokeStyle(lineWidth: 7, lineCap: .round)
                     )
                     .rotationEffect(.degrees(-90))
 
                 // Value
-                VStack(spacing: 1) {
+                VStack(spacing: 0) {
                     Text("\(Int(progress * 100))")
-                        .font(.system(size: 22, weight: .bold, design: .rounded))
+                        .font(.system(size: 19, weight: .bold, design: .rounded))
                         .foregroundStyle(AppTheme.warmTextPrimary)
                         .contentTransition(.numericText())
                         .lineLimit(1)
@@ -556,15 +537,15 @@ struct HomeView: View {
                         .foregroundStyle(AppTheme.warmTextSecondary)
                 }
             }
-            .frame(width: height * 0.42, height: height * 0.42)
+            .frame(width: ringSize, height: ringSize)
 
-            Spacer(minLength: 0)
+            Spacer(minLength: 2)
 
             Text(progress >= 1.0 ? "Completed!" : (progress > 0 ? "On track!" : "Start today!"))
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(progress >= 1.0 ? AppTheme.sage : AppTheme.warmTextSecondary)
-                .padding(.bottom, 14)
         }
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .frame(height: height)
         .glassCard(cornerRadius: 18)
@@ -745,42 +726,42 @@ private struct RescueMeQuestionMarksIllustration: View {
                     RadialGradient(
                         colors: [AppTheme.orange.opacity(0.18), .clear],
                         center: .center,
-                        startRadius: 4,
-                        endRadius: 46
+                        startRadius: 6,
+                        endRadius: 54
                     )
                 )
-                .frame(width: 88, height: 88)
+                .frame(width: 104, height: 104)
 
             // Back-left medium floating "?"
-            questionMark(size: 28, topHex: "FDBA74", botHex: "F97316", shadowOpacity: 0.25)
+            questionMark(size: 34, topHex: "FDBA74", botHex: "F97316", shadowOpacity: 0.25)
                 .rotationEffect(.degrees(-18))
-                .offset(x: -24, y: -12)
+                .offset(x: -28, y: -14)
 
             // Back-right small floating "?"
-            questionMark(size: 21, topHex: "FED7AA", botHex: "FB923C", shadowOpacity: 0.22)
+            questionMark(size: 25, topHex: "FED7AA", botHex: "FB923C", shadowOpacity: 0.22)
                 .rotationEffect(.degrees(22))
-                .offset(x: 26, y: -22)
+                .offset(x: 30, y: -24)
 
             // Front hero 3D orange "?"
-            questionMark(size: 46, topHex: "FB923C", botHex: "EA580C", shadowOpacity: 0.35)
+            questionMark(size: 56, topHex: "FB923C", botHex: "EA580C", shadowOpacity: 0.35)
                 .rotationEffect(.degrees(8))
                 .offset(x: 4, y: 2)
 
             // Foreground bottom-left small "?"
-            questionMark(size: 17, topHex: "FDBA74", botHex: "EA580C", shadowOpacity: 0.22)
+            questionMark(size: 21, topHex: "FDBA74", botHex: "EA580C", shadowOpacity: 0.22)
                 .rotationEffect(.degrees(-10))
-                .offset(x: -22, y: 24)
+                .offset(x: -25, y: 28)
 
             // Playful floating dots
             Circle()
                 .fill(AppTheme.amber.opacity(0.55))
-                .frame(width: 6, height: 6)
-                .offset(x: 28, y: 20)
+                .frame(width: 7, height: 7)
+                .offset(x: 32, y: 24)
 
             Circle()
                 .fill(AppTheme.orange.opacity(0.35))
-                .frame(width: 4, height: 4)
-                .offset(x: -4, y: -30)
+                .frame(width: 5, height: 5)
+                .offset(x: -4, y: -35)
         }
         .accessibilityHidden(true)
     }
@@ -812,6 +793,7 @@ struct HomeCardButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.975 : 1.0)
+            .opacity(configuration.isPressed ? 0.92 : 1.0)
             .animation(.easeInOut(duration: 0.15), value: configuration.isPressed)
     }
 }

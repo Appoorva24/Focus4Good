@@ -150,24 +150,6 @@ struct PomodoroView: View {
             floatingAmbient
 
             VStack(spacing: 0) {
-                // Top bar with close button
-                HStack {
-                    Button { showEndSessionAlert = true } label: {
-                        Image(systemName: "chevron.left")
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(AppTheme.warmTextSecondary)
-                            .frame(width: 36, height: 36)
-                            .background(Circle().fill(.white.opacity(0.8)))
-                    }
-                    Spacer()
-                    modeBadge
-                    Spacer()
-                    // Invisible spacer for symmetry
-                    Color.clear.frame(width: 36, height: 36)
-                }
-                .padding(.horizontal, 20)
-                .padding(.top, 16)
-
                 Text(task.title)
                     .font(.title3.bold())
                     .foregroundStyle(AppTheme.warmTextPrimary)
@@ -204,6 +186,23 @@ struct PomodoroView: View {
             }
         }
         .navigationBarBackButtonHidden(true)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showEndSessionAlert = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "chevron.backward")
+                            .font(.system(size: 17, weight: .semibold))
+                        Text("Back")
+                    }
+                }
+            }
+            ToolbarItem(placement: .principal) {
+                modeBadge
+            }
+        }
     }
 
     // MARK: - Break View (Figma style)
@@ -377,14 +376,16 @@ struct PomodoroView: View {
                 .animation(.linear(duration: 1), value: progress)
                 .shadow(color: AppTheme.orange.opacity(0.4), radius: 8, x: 0, y: 0)
 
-            // Glowing dot at progress tip
-            Circle()
-                .fill(.white)
-                .frame(width: 18, height: 18)
-                .shadow(color: AppTheme.orange.opacity(0.6), radius: 6)
-                .offset(y: -120)
-                .rotationEffect(.degrees(360 * progress - 90))
-                .animation(.linear(duration: 1), value: progress)
+            // Glowing dot at progress tip (offset (0, -120) starts at 12 o'clock; rotate clockwise by 360 * progress)
+            if progress > 0.002 && progress < 1.0 {
+                Circle()
+                    .fill(.white)
+                    .frame(width: 12, height: 12)
+                    .shadow(color: AppTheme.orange.opacity(0.6), radius: 5)
+                    .offset(y: -120)
+                    .rotationEffect(.degrees(360 * progress))
+                    .animation(.linear(duration: 1), value: progress)
+            }
 
             // Time display
             VStack(spacing: 4) {
