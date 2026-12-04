@@ -2,18 +2,19 @@ import SwiftUI
 
 struct PomodoroView: View {
     let task: UserTask
-    @Environment(TaskStore.self)     private var taskStore
-    @Environment(UserStore.self)     private var userStore
-    @Environment(ProgressStore.self) private var progressStore
-    @Environment(\.dismiss)          private var dismiss
-    @Environment(\.scenePhase)       private var scenePhase
+    @Environment(TaskStore.self)       private var taskStore
+    @Environment(UserStore.self)       private var userStore
+    @Environment(ProgressStore.self)   private var progressStore
+    @Environment(CalmCentreStore.self) private var calmCentreStore
+    @Environment(\.dismiss)            private var dismiss
+    @Environment(\.scenePhase)         private var scenePhase
 
     @State private var timeRemaining: Int
     @State private var isBreak = false
     @State private var currentSession = 1
     @State private var distractedCount = 0
     @State private var showEndSessionAlert = false
-    @State private var showOverwhelmedSheet = false
+    @State private var showDistractionBinSheet = false
     @State private var showBreakScreen = false
     @State private var sessionComplete = false
     @State private var showPomodoroCompletePopup = false
@@ -97,9 +98,9 @@ struct PomodoroView: View {
         }
         .animation(.easeInOut(duration: 0.3), value: showPomodoroCompletePopup)
         .onDisappear { timer?.invalidate() }
-        .sheet(isPresented: $showOverwhelmedSheet) {
-            OverwhelmedSheet {
-                dismiss() // End session when user feels overwhelmed
+        .sheet(isPresented: $showDistractionBinSheet) {
+            DistractionBinSheet(taskTitle: task.title) {
+                distractedCount += 1
             }
         }
         .alert("End Session?", isPresented: $showEndSessionAlert) {
@@ -424,69 +425,16 @@ struct PomodoroView: View {
         }
     }
 
-    private var distractionSFSymbol: String {
-        switch distractedCount {
-        case 0:  return "face.smiling"
-        case 1:  return "face.smiling.inverse"
-        case 2:  return "exclamationmark.circle"
-        case 3:  return "wind"
-        case 4:  return "alarm"
-        default: return "brain.head.profile"
-        }
-    }
-
-    private var distractionSymbolColor: Color {
-        switch distractedCount {
-        case 0:  return AppTheme.sage
-        case 1:  return AppTheme.warmTextSecondary
-        case 2:  return AppTheme.amber
-        case 3:  return AppTheme.amber
-        case 4:  return AppTheme.orange
-        default: return Color(hex: "EF4444")
-        }
-    }
-
-    private var distractionMessage: String {
-        switch distractedCount {
-        case 0:  return "Staying focused!"
-        case 1:  return "It's okay, refocus!"
-        case 2:  return "Try to stay on track"
-        case 3:  return "Take a deep breath"
-        case 4:  return "One more and we'll help"
-        default: return "Let's take a break"
-        }
-    }
-
     private var distractedButton: some View {
-        VStack(spacing: 12) {
-            if distractedCount > 0 {
-                HStack(spacing: 8) {
-                    Image(systemName: distractionSFSymbol)
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(distractionSymbolColor)
-                        .id(distractedCount)
-                        .transition(.scale.combined(with: .opacity))
-                    Text(distractionMessage)
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.warmTextSecondary)
-                }
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
-
-            Button {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.5)) {
-                    distractedCount += 1
-                }
-                if distractedCount >= 5 {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                        showOverwhelmedSheet = true
-                    }
-                }
-            } label: {
-                Text("Distracted").font(.headline).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).frame(height: 56)
-                    .background(Capsule().fill(AppTheme.orange))
-            }
+        Button {
+            showDistractionBinSheet = true
+        } label: {
+            Text("Distraction Bin")
+                .font(.headline)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity)
+                .frame(height: 56)
+                .background(Capsule().fill(AppTheme.orange))
         }
     }
 
@@ -747,5 +695,119 @@ struct SessionCompleteView: View {
             Text(value).font(.title3.bold()).foregroundStyle(AppTheme.textPrimary)
         }
         .frame(maxWidth: .infinity)
+    }
+}
+
+// MARK: - Distraction Bin Sheet
+
+private struct DistractionBinSheet: View {
+    let taskTitle: String
+    var onSaved: () -> Void
+
+    @Environment(CalmCentreStore.self) private var calmCentreStore
+    @Environment(UserStore.self) private var userStore
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var distractionText = ""
+    @State private var isSaving = false
+    @FocusState private var isFieldFocused: Bool
+
+    private var trimmedText: String {
+        distractionText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("What's distracting you?")
+                        .font(.title2.bold())
+                        .foregroundStyle(AppTheme.warmTextPrimary)
+
+                    Text("Write it down and park it in your Brain Dump so you can return to your focus session.")
+                        .font(.subheadline)
+                        .foregroundStyle(AppTheme.warmTextSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                TextField("Write whatever is on your mind...", text: $distractionText, axis: .vertical)
+                    .lineLimit(5...10)
+                    .font(.body)
+                    .foregroundStyle(AppTheme.warmTextPrimary)
+                    .padding(14)
+                    .background(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .fill(Color(.secondarySystemGroupedBackground))
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(AppTheme.orange.opacity(0.2), lineWidth: 1)
+                    )
+                    .focused($isFieldFocused)
+
+                Spacer(minLength: 0)
+
+                Button {
+                    saveToBrainDump()
+                } label: {
+                    Group {
+                        if isSaving {
+                            ProgressView()
+                                .tint(.white)
+                        } else {
+                            Text("Save to Brain Dump")
+                        }
+                    }
+                    .font(.headline)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 54)
+                    .background(
+                        Capsule()
+                            .fill(trimmedText.isEmpty ? Color(.systemGray4) : AppTheme.orange)
+                    )
+                }
+                .disabled(trimmedText.isEmpty || isSaving)
+            }
+            .padding(20)
+            .background(AppTheme.pageGradient.ignoresSafeArea())
+            .navigationTitle("Distraction Bin")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                }
+            }
+            .onAppear {
+                isFieldFocused = true
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+
+    private func saveToBrainDump() {
+        let content = trimmedText
+        guard !content.isEmpty, !isSaving else { return }
+
+        let userId = userStore.currentUser?.id ?? DummyData.currentUser.id
+        isSaving = true
+
+        Task {
+            await calmCentreStore.addBrainDumpEntry(
+                content: content,
+                title: "Distraction: \(taskTitle)",
+                userId: userId
+            )
+            await MainActor.run {
+                isSaving = false
+                onSaved()
+                dismiss()
+            }
+        }
     }
 }
