@@ -243,7 +243,7 @@ class CommunityStore {
         // Optimistic UI updates
         communities.insert(community, at: 0)
         
-        var member = CommunityMember(userId: userId, communityId: community.id, role: "owner", joinedAt: Date())
+        let member = CommunityMember(userId: userId, communityId: community.id, role: "owner", joinedAt: Date())
         communityMembers.append(member)
         
         do {
@@ -470,7 +470,7 @@ class CommunityStore {
         posts.insert(post, at: 0)
         
         do {
-            var inserted: Post = try await client
+            let inserted: Post = try await client
                 .from("posts")
                 .insert(post)
                 .select().single().execute().value
@@ -560,7 +560,7 @@ class CommunityStore {
         postComments.append(comment)
         
         do {
-            var inserted: PostComment = try await client
+            let inserted: PostComment = try await client
                 .from("post_comments")
                 .insert(comment)
                 .select().single().execute().value
@@ -773,7 +773,7 @@ class CommunityStore {
         let ngoName = "Sondhara Welfare Trust"
         
         // Check if community already exists
-        if var existingCommunity = communities.first(where: { $0.name == ngoName }) {
+        if let existingCommunity = communities.first(where: { $0.name == ngoName }) {
             let systemCreatorId = UUID(uuidString: "00000000-0000-0000-0000-000000000001")!
             
             // Ensure current user is a member

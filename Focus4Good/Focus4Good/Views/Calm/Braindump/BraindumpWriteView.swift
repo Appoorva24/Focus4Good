@@ -246,8 +246,11 @@ struct BraindumpWriteView: View {
                     dismiss()
                 }
             } label: {
-                Image(systemName: "chevron.left")
-                    .fontWeight(.semibold)
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.backward")
+                        .font(.system(size: 17, weight: .semibold))
+                    Text("Back")
+                }
             }
         }
 

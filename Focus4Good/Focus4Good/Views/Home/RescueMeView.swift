@@ -313,12 +313,10 @@ struct RescueMeView: View {
                             }
                         } label: {
                             HStack(spacing: 4) {
-                                Image(systemName: "chevron.left")
-                                    .font(.system(size: 14, weight: .bold))
+                                Image(systemName: "chevron.backward")
+                                    .font(.system(size: 17, weight: .semibold))
                                 Text("Back")
-                                    .font(.system(size: 15))
                             }
-                            .foregroundStyle(AppTheme.warmTextSecondary)
                         }
                     }
                 }
@@ -327,10 +325,6 @@ struct RescueMeView: View {
                         dismiss()
                     } label: {
                         Image(systemName: "xmark")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(AppTheme.warmTextSecondary)
-                            .frame(width: 30, height: 30)
-                            .background(Circle().fill(.white.opacity(0.7)))
                     }
                 }
             }

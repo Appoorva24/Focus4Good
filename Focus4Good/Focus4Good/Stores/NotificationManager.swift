@@ -363,7 +363,7 @@ class NotificationManager {
         points: Int,
         level: Int
     ) -> (title: String, body: String) {
-        var title = message.title
+        let title = message.title
         var body = message.body
         
         // Add streak urgency if user has an active streak

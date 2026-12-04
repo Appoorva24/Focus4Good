@@ -1,9 +1,9 @@
 import SwiftUI
 
 // MARK: - Scanned Tasks Review View
-/// Allows user to review recognized tasks from handwritten notes,
-/// select/deselect individual tasks, set Pomodoro timer slots for each,
-/// and save the entire schedule.
+/// Allows users to review OCR-extracted handwritten task drafts,
+/// inspect uncertain fields transparently, edit any task detail,
+/// and confirm saving into TaskStore and Supabase.
 
 struct ScannedTasksReviewView: View {
     @Binding var scannedTasks: [ScannedTask]
@@ -13,29 +13,41 @@ struct ScannedTasksReviewView: View {
     @Environment(UserStore.self) private var userStore
     @Environment(\.dismiss) private var dismiss
 
-    @State private var scheduleDate = Date()
+    @State private var batchDate = Date()
     @State private var isSaving = false
     @State private var showSuccess = false
+    @State private var saveError: String?
+    @State private var savedCount = 0
 
     private var selectedTasks: [ScannedTask] {
-        scannedTasks.filter { $0.isSelected }
+        scannedTasks.filter { $0.isSelected && !$0.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+
+    private var reviewCount: Int {
+        scannedTasks.filter { $0.isSelected && $0.needsReview }.count
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            // Header info
+            // Summary header
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("\(scannedTasks.count) tasks found")
+                    Text("\(scannedTasks.count) tasks recognized")
                         .font(.headline)
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Text("\(selectedTasks.count) selected")
-                        .font(.subheadline)
-                        .foregroundStyle(AppTheme.textSecondary)
+                        .foregroundStyle(AppTheme.warmTextPrimary)
+                    HStack(spacing: 8) {
+                        Text("\(selectedTasks.count) selected")
+                            .font(.subheadline)
+                            .foregroundStyle(AppTheme.warmTextSecondary)
+                        if reviewCount > 0 {
+                            Text("• \(reviewCount) need review")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(AppTheme.orange)
+                        }
+                    }
                 }
                 Spacer()
 
-                // Select/Deselect All
                 Button {
                     let allSelected = scannedTasks.allSatisfy { $0.isSelected }
                     for i in scannedTasks.indices {
@@ -51,22 +63,30 @@ struct ScannedTasksReviewView: View {
 
             Divider()
 
-            // Date Picker
-            HStack {
+            // Optional batch schedule date helper
+            HStack(spacing: 10) {
                 Image(systemName: "calendar")
                     .foregroundStyle(AppTheme.orange)
-                Text("Schedule Date")
-                    .font(.subheadline.weight(.medium))
-                Spacer()
-                DatePicker("", selection: $scheduleDate, displayedComponents: .date)
+                DatePicker("Default Date", selection: $batchDate, displayedComponents: .date)
                     .labelsHidden()
+                Spacer()
+                Button("Apply to Undated") {
+                    for i in scannedTasks.indices where scannedTasks[i].scheduledDate == nil {
+                        scannedTasks[i].scheduledDate = batchDate
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.orange)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(Capsule().fill(AppTheme.orange.opacity(0.12)))
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 10)
 
             Divider()
 
-            // Task List
+            // Editable draft list
             List {
                 ForEach($scannedTasks) { $task in
                     ScannedTaskRow(task: $task)
@@ -76,7 +96,7 @@ struct ScannedTasksReviewView: View {
 
             Divider()
 
-            // Save Button
+            // Confirm & Save button
             Button {
                 saveTasks()
             } label: {
@@ -87,7 +107,7 @@ struct ScannedTasksReviewView: View {
                     } else {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.title3)
-                        Text("Add \(selectedTasks.count) Tasks")
+                        Text("Add \(selectedTasks.count) Task\(selectedTasks.count == 1 ? "" : "s")")
                             .font(.headline)
                     }
                 }
@@ -122,32 +142,55 @@ struct ScannedTasksReviewView: View {
                 onDismissAll()
             }
         } message: {
-            Text("\(selectedTasks.count) tasks have been added to your schedule.")
+            Text("\(savedCount) task\(savedCount == 1 ? "" : "s") added to your schedule.")
+        }
+        .alert("Could Not Save Tasks", isPresented: Binding(
+            get: { saveError != nil },
+            set: { if !$0 { saveError = nil } }
+        ), presenting: saveError) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { message in
+            Text(message)
         }
     }
 
     private func saveTasks() {
-        guard let userId = userStore.currentUser?.id else { return }
+        let drafts = selectedTasks
+        guard !drafts.isEmpty else { return }
+
+        let userId = userStore.currentUser?.id ?? DummyData.currentUser.id
         isSaving = true
+        saveError = nil
+        taskStore.errorMessage = nil
+
+        let tasksToCreate: [UserTask] = drafts.map { draft in
+            UserTask(
+                userId: userId,
+                categoryId: nil,
+                title: draft.title.trimmingCharacters(in: .whitespacesAndNewlines),
+                scheduledDate: draft.scheduledDate,
+                endDate: nil,
+                scheduledTime: draft.scheduledTime,
+                repeatType: .never,
+                priority: draft.priority,
+                difficulty: draft.difficulty,
+                isCompleted: false,
+                estimatedDuration: draft.estimatedDuration ?? 25,
+                createdAt: Date()
+            )
+        }
 
         Task {
-            for task in selectedTasks {
-                let estimatedDuration = task.pomodoroSlots * 25
-                let newTask = UserTask(
-                    userId: userId,
-                    title: task.title,
-                    scheduledDate: scheduleDate,
-                    scheduledTime: nil,
-                    repeatType: .never,
-                    priority: .medium,
-                    isCompleted: false,
-                    estimatedDuration: estimatedDuration,
-                    createdAt: Date()
-                )
-                await taskStore.addTask(newTask)
+            await taskStore.addTasksBatch(tasksToCreate)
+            await MainActor.run {
+                isSaving = false
+                if let err = taskStore.errorMessage {
+                    saveError = err
+                } else {
+                    savedCount = tasksToCreate.count
+                    showSuccess = true
+                }
             }
-            isSaving = false
-            showSuccess = true
         }
     }
 }
@@ -156,49 +199,223 @@ struct ScannedTasksReviewView: View {
 
 struct ScannedTaskRow: View {
     @Binding var task: ScannedTask
+    @State private var showDateEditor = false
+    @State private var showTimeEditor = false
+
+    private var durationMinutes: Int {
+        task.estimatedDuration ?? 25
+    }
 
     var body: some View {
-        HStack(spacing: 14) {
-            // Selection toggle
-            Button {
-                task.isSelected.toggle()
-            } label: {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(task.isSelected ? AppTheme.orange : Color(.systemGray3), lineWidth: 1.5)
-                        .frame(width: 22, height: 22)
-                    if task.isSelected {
-                        Image(systemName: "checkmark")
-                            .font(.caption.bold())
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 12) {
+                // Selection checkbox
+                Button {
+                    task.isSelected.toggle()
+                } label: {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 6)
+                            .stroke(task.isSelected ? AppTheme.orange : Color(.systemGray3), lineWidth: 1.5)
+                            .frame(width: 22, height: 22)
+                        if task.isSelected {
+                            Image(systemName: "checkmark")
+                                .font(.caption.bold())
+                                .foregroundStyle(AppTheme.orange)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 2)
+
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField("Task name", text: $task.title)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(task.isSelected ? AppTheme.warmTextPrimary : AppTheme.warmTextSecondary)
+
+                    if task.needsReview {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "exclamationmark.triangle.fill")
+                                    .font(.caption2)
+                                Text(task.reviewHints.joined(separator: " • "))
+                                    .font(.caption2.weight(.medium))
+                            }
                             .foregroundStyle(AppTheme.orange)
+
+                            Text("Scanned: \"\(task.rawText)\"")
+                                .font(.caption2)
+                                .foregroundStyle(AppTheme.warmTextSecondary)
+                                .lineLimit(2)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 5)
+                        .background(
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(AppTheme.orange.opacity(0.08))
+                        )
                     }
                 }
             }
-            .buttonStyle(.plain)
 
-            // Task title (editable)
-            VStack(alignment: .leading, spacing: 4) {
-                TextField("Task name", text: $task.title)
-                    .font(.subheadline.weight(.medium))
-                    .foregroundStyle(task.isSelected ? AppTheme.textPrimary : AppTheme.textSecondary)
-
-                // Pomodoro slots stepper
+            // Editable date, time, duration, priority, difficulty controls
+            ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    Image(systemName: "timer")
-                        .font(.caption2)
-                        .foregroundStyle(AppTheme.orange)
+                    // Date chip
+                    Button {
+                        if task.scheduledDate == nil {
+                            task.scheduledDate = Date()
+                            showDateEditor = true
+                        } else {
+                            showDateEditor.toggle()
+                        }
+                    } label: {
+                        Label(dateLabel, systemImage: "calendar")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(task.scheduledDate != nil ? AppTheme.orange : AppTheme.warmTextSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule()
+                                    .fill(task.scheduledDate != nil ? AppTheme.orange.opacity(0.12) : Color(.systemGray6))
+                            )
+                    }
+                    .buttonStyle(.plain)
 
-                    Text("\(task.pomodoroSlots) × 25 min")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
+                    // Time chip
+                    Button {
+                        if task.scheduledTime == nil {
+                            task.scheduledTime = Date()
+                            showTimeEditor = true
+                        } else {
+                            showTimeEditor.toggle()
+                        }
+                    } label: {
+                        Label(timeLabel, systemImage: "clock")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(task.scheduledTime != nil ? AppTheme.orange : AppTheme.warmTextSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(
+                                Capsule()
+                                    .fill(task.scheduledTime != nil ? AppTheme.orange.opacity(0.12) : Color(.systemGray6))
+                            )
+                    }
+                    .buttonStyle(.plain)
 
-                    Stepper("", value: $task.pomodoroSlots, in: 1...8)
-                        .labelsHidden()
-                        .scaleEffect(0.8)
+                    // Duration chip / stepper
+                    Menu {
+                        ForEach([15, 25, 30, 45, 60, 90, 120], id: \.self) { mins in
+                            Button("\(mins) min") { task.estimatedDuration = mins }
+                        }
+                    } label: {
+                        Label(durationLabel, systemImage: "timer")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(AppTheme.warmTextPrimary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(Color(.systemGray6)))
+                    }
+
+                    // Priority menu
+                    Menu {
+                        ForEach(UserTask.Priority.allCases, id: \.self) { p in
+                            Button(p.displayName) { task.priority = p }
+                        }
+                    } label: {
+                        Label(task.priority == .none ? "Priority" : task.priority.displayName, systemImage: "flag")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(task.priority == .none ? AppTheme.warmTextSecondary : AppTheme.orange)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(Color(.systemGray6)))
+                    }
+
+                    // Difficulty menu
+                    Menu {
+                        ForEach(UserTask.Difficulty.allCases, id: \.self) { d in
+                            Button(d.displayName) { task.difficulty = d }
+                        }
+                    } label: {
+                        Label(task.difficulty == .none ? "Difficulty" : task.difficulty.displayName, systemImage: "flame")
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(task.difficulty == .none ? AppTheme.warmTextSecondary : AppTheme.orange)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Capsule().fill(Color(.systemGray6)))
+                    }
                 }
+                .padding(.leading, 34)
+            }
+
+            if showDateEditor, task.scheduledDate != nil {
+                HStack {
+                    DatePicker(
+                        "Date",
+                        selection: Binding(
+                            get: { task.scheduledDate ?? Date() },
+                            set: { task.scheduledDate = $0 }
+                        ),
+                        displayedComponents: .date
+                    )
+                    .labelsHidden()
+
+                    Button("Clear") {
+                        task.scheduledDate = nil
+                        showDateEditor = false
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.red)
+                }
+                .padding(.leading, 34)
+            }
+
+            if showTimeEditor, task.scheduledTime != nil {
+                HStack {
+                    DatePicker(
+                        "Time",
+                        selection: Binding(
+                            get: { task.scheduledTime ?? Date() },
+                            set: { task.scheduledTime = $0 }
+                        ),
+                        displayedComponents: .hourAndMinute
+                    )
+                    .labelsHidden()
+
+                    Button("Clear") {
+                        task.scheduledTime = nil
+                        showTimeEditor = false
+                    }
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.red)
+                }
+                .padding(.leading, 34)
             }
         }
-        .padding(.vertical, 4)
-        .opacity(task.isSelected ? 1.0 : 0.5)
+        .padding(.vertical, 6)
+        .opacity(task.isSelected ? 1.0 : 0.45)
+    }
+
+    private var dateLabel: String {
+        guard let date = task.scheduledDate else { return "No date" }
+        let cal = Calendar.current
+        if cal.isDateInToday(date) { return "Today" }
+        if cal.isDateInTomorrow(date) { return "Tomorrow" }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "MMM d"
+        return formatter.string(from: date)
+    }
+
+    private var timeLabel: String {
+        guard let time = task.scheduledTime else { return "No time" }
+        let formatter = DateFormatter()
+        formatter.timeStyle = .short
+        return formatter.string(from: time)
+    }
+
+    private var durationLabel: String {
+        if let mins = task.estimatedDuration {
+            return "\(mins) min"
+        }
+        return "25 min (default)"
     }
 }
