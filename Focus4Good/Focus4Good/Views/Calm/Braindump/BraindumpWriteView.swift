@@ -99,11 +99,12 @@ struct BraindumpWriteView: View {
         }
         .onChange(of: speechRecognizer.transcript) { _, newTranscript in
             guard !newTranscript.isEmpty else { return }
-            let trimmedBase = initialTextBeforeSpeech.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmedBase.isEmpty {
+            if initialTextBeforeSpeech.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 text = newTranscript
+            } else if let lastChar = initialTextBeforeSpeech.last, lastChar.isWhitespace || lastChar.isNewline {
+                text = "\(initialTextBeforeSpeech)\(newTranscript)"
             } else {
-                text = "\(trimmedBase) \(newTranscript)"
+                text = "\(initialTextBeforeSpeech) \(newTranscript)"
             }
         }
         .onChange(of: speechRecognizer.isListening) { _, listening in
@@ -116,7 +117,7 @@ struct BraindumpWriteView: View {
             }
         }
         .onDisappear {
-            stopDictation()
+            speechRecognizer.cancelListening()
         }
         .sheet(isPresented: $showSortSheet) {
             BraindumpSortSheet(entryText: savedTextForSort, entryTitle: savedTitleForSort)
@@ -401,10 +402,7 @@ struct BraindumpWriteView: View {
         initialTextBeforeSpeech = text
         speechRecognizer.transcript = ""
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        // Run on MainActor so @Observable state changes reach SwiftUI
-        Task { @MainActor in
-            speechRecognizer.startListening()
-        }
+        speechRecognizer.startListening()
     }
 
     private func stopDictation() {
