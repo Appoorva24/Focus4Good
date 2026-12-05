@@ -33,6 +33,11 @@ struct BraindumpWriteView: View {
     @State private var initialTextBeforeSpeech = ""
     @State private var isPulsing = false
 
+    // AI Sort State
+    @State private var savedTextForSort = ""
+    @State private var savedTitleForSort: String?
+    @State private var showSortSheet = false
+
     private var hasText: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -93,12 +98,13 @@ struct BraindumpWriteView: View {
             Text("Your thoughts won't be saved. That's okay — the act of writing itself helps clear your mind.")
         }
         .onChange(of: speechRecognizer.transcript) { _, newTranscript in
-            guard speechRecognizer.isListening, !newTranscript.isEmpty else { return }
-            let trimmedBase = initialTextBeforeSpeech.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmedBase.isEmpty {
+            guard !newTranscript.isEmpty else { return }
+            if initialTextBeforeSpeech.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 text = newTranscript
+            } else if let lastChar = initialTextBeforeSpeech.last, lastChar.isWhitespace || lastChar.isNewline {
+                text = "\(initialTextBeforeSpeech)\(newTranscript)"
             } else {
-                text = "\(trimmedBase) \(newTranscript)"
+                text = "\(initialTextBeforeSpeech) \(newTranscript)"
             }
         }
         .onChange(of: speechRecognizer.isListening) { _, listening in
@@ -106,12 +112,15 @@ struct BraindumpWriteView: View {
             isPulsing = listening
         }
         .onChange(of: speechRecognizer.errorMessage) { _, error in
-            if error != nil {
+            if error != nil && speechRecognizer.isPermissionError {
                 showPermissionAlert = true
             }
         }
         .onDisappear {
-            stopDictation()
+            speechRecognizer.cancelListening()
+        }
+        .sheet(isPresented: $showSortSheet) {
+            BraindumpSortSheet(entryText: savedTextForSort, entryTitle: savedTitleForSort)
         }
     }
 
@@ -122,6 +131,38 @@ struct BraindumpWriteView: View {
             modePicker
 
             if selectedMode == .write {
+                if speechRecognizer.isListening {
+                    HStack(spacing: 8) {
+                        Circle()
+                            .fill(Color.red)
+                            .frame(width: 8, height: 8)
+                        Text("Listening… speak your thoughts")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(AppTheme.warmTextPrimary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 20)
+                    .transition(.opacity)
+                } else if let speechError = speechRecognizer.errorMessage, !speechRecognizer.isPermissionError {
+                    HStack(spacing: 8) {
+                        Image(systemName: "mic.slash.fill")
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.destructive)
+                        Text(speechError)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.destructive)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(AppTheme.destructive.opacity(0.1))
+                    )
+                    .padding(.horizontal)
+                }
+
                 textEditorArea
             } else {
                 drawingCanvasArea
@@ -309,6 +350,26 @@ struct BraindumpWriteView: View {
                     .font(.headline)
                     .foregroundStyle(Color.accentColor)
 
+                if !savedTextForSort.isEmpty {
+                    Button {
+                        showSortSheet = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "sparkles")
+                            Text("Sort Thoughts")
+                        }
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 12)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(Color.accentColor.opacity(0.12))
+                        )
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 Button {
                     showSavedPopup = false
                     dismiss()
@@ -344,10 +405,7 @@ struct BraindumpWriteView: View {
         initialTextBeforeSpeech = text
         speechRecognizer.transcript = ""
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-        // Run on MainActor so @Observable state changes reach SwiftUI
-        Task { @MainActor in
-            speechRecognizer.startListening()
-        }
+        speechRecognizer.startListening()
     }
 
     private func stopDictation() {
@@ -374,6 +432,9 @@ struct BraindumpWriteView: View {
         let titleToSave: String? = trimmedTitle.isEmpty ? nil : trimmedTitle
         let drawingToSave: Data? = hasDrawing ? canvasData : nil
         let currentUserId = userStore.currentUser?.id ?? DummyData.currentUser.id
+
+        savedTextForSort = trimmedText
+        savedTitleForSort = titleToSave
 
         Task {
             await store.addBrainDumpEntry(
