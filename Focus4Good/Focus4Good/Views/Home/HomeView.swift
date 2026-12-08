@@ -18,6 +18,8 @@ struct HomeView: View {
     @State private var showProfile = false
     @State private var appeared = false
     @State private var profileImage: UIImage? = nil
+    @State private var isPomodoroActive = false
+    @State private var showCustomFocus = false
     @State private var showRescueMe = false
 
     private var profileImageKey: String {
@@ -48,19 +50,17 @@ struct HomeView: View {
         NavigationStack(path: $navigationPath) {
             GeometryReader { geo in
                 let hPad: CGFloat = 20
-                let topPad: CGFloat = 12
-                let bottomPad: CGFloat = 36
-                let spacing: CGFloat = 14
+                let topPad: CGFloat = 14
+                let bottomPad: CGFloat = 32
+                let spacing: CGFloat = 16
                 let cardW = max(0, geo.size.width - hPad * 2)
-                let statsH = max(144, min(geo.size.height * 0.23, 162))
-                let ngoH = max(210, min(geo.size.height * 0.36, 280))
 
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: spacing) {
                         plannerHeroCard(width: cardW)
                         rescueMeCard(width: cardW)
-                        statsRow(height: statsH)
-                        ngoConnectCard(height: ngoH, width: cardW)
+                        quickFocusCard(width: cardW)
+                        yourProgressCard(width: cardW)
                     }
                     .padding(.horizontal, hPad)
                     .padding(.top, topPad)
@@ -100,6 +100,16 @@ struct HomeView: View {
                 case .schedule:       ScheduleView()
                 case .ngoList:        NGOListView()
                 case .pomodoro(let t): PomodoroView(task: t)
+                }
+            }
+            .sheet(isPresented: $showCustomFocus) {
+                CustomFocusView { minutes in
+                    startQuickFocus(minutes: minutes)
+                }
+            }
+            .onChange(of: navigationPath.count) { _, newCount in
+                if newCount == 0 {
+                    isPomodoroActive = false
                 }
             }
             .sheet(isPresented: $showRescueMe) {
@@ -176,15 +186,15 @@ struct HomeView: View {
                 // Main Planner Hero Section
                 plannerIntroSection(width: width)
                     .padding(.horizontal, 18)
-                    .padding(.top, 24)
-                    .padding(.bottom, 22)
+                    .padding(.top, 26)
+                    .padding(.bottom, 24)
 
                 plannerSectionDivider
 
                 // Upcoming Task Section
                 upcomingTaskSection
                     .padding(.horizontal, 18)
-                    .padding(.vertical, 18)
+                    .padding(.vertical, 20)
             }
         }
         .frame(width: width)
@@ -380,8 +390,8 @@ struct HomeView: View {
                     .foregroundStyle(AppTheme.orange.opacity(0.8))
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 18)
-            .frame(width: width)
+            .padding(.vertical, 20)
+            .frame(width: width, height: 112)
             .background(
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(Color(hex: "FFF7ED"))
@@ -399,17 +409,194 @@ struct HomeView: View {
     }
 
     // ─────────────────────────────────────────────────────────────────
-    // MARK: - Stats Row
+    // MARK: - Quick Focus Card
+    // ─────────────────────────────────────────────────────────────────
+
+    private func startQuickFocus(minutes: Int) {
+        guard !isPomodoroActive else { return }
+        isPomodoroActive = true
+        let quickTask = UserTask(
+            userId: userStore.currentUser?.id ?? DummyData.currentUser.id,
+            title: "Quick Focus (\(minutes)m)",
+            repeatType: .never,
+            priority: .none,
+            isCompleted: false,
+            estimatedDuration: minutes
+        )
+        navigationPath.append(HomeDestination.pomodoro(quickTask))
+    }
+
+    @ViewBuilder
+    private func quickFocusCard(width: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                Text("Quick Focus")
+                    .font(.system(size: 17, weight: .bold))
+                    .foregroundStyle(AppTheme.warmTextPrimary)
+                Spacer()
+                Text("Start right away")
+                    .font(.system(size: 12))
+                    .foregroundStyle(AppTheme.warmTextSecondary)
+            }
+
+            HStack(spacing: 8) {
+                ForEach([15, 25, 45], id: \.self) { mins in
+                    Button {
+                        startQuickFocus(minutes: mins)
+                    } label: {
+                        Text("\(mins)m")
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(AppTheme.orange)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                            .background(
+                                Capsule()
+                                    .fill(AppTheme.orange.opacity(0.10))
+                                    .overlay(
+                                        Capsule()
+                                            .stroke(AppTheme.orange.opacity(0.35), lineWidth: 1)
+                                    )
+                            )
+                    }
+                    .buttonStyle(HomeCardButtonStyle())
+                }
+
+                Button {
+                    guard !isPomodoroActive else { return }
+                    showCustomFocus = true
+                } label: {
+                    Text("Custom")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(AppTheme.orange)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(
+                            Capsule()
+                                .fill(AppTheme.orange.opacity(0.10))
+                                .overlay(
+                                    Capsule()
+                                        .stroke(AppTheme.orange.opacity(0.35), lineWidth: 1)
+                                )
+                        )
+                }
+                .buttonStyle(HomeCardButtonStyle())
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
+        .frame(width: width, height: 112)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(hex: "FFF7ED"))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(AppTheme.orange.opacity(0.14), lineWidth: 1)
+        )
+        .shadow(color: AppTheme.orange.opacity(0.08), radius: 8, x: 0, y: 4)
+        .opacity(appeared ? 1 : 0)
+        .offset(y: appeared ? 0 : 18)
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // MARK: - Your Progress (Shared Non-Interactive Section)
     // ─────────────────────────────────────────────────────────────────
 
     @ViewBuilder
-    private func statsRow(height: CGFloat) -> some View {
-        HStack(spacing: 12) {
-            focusPointsCard(height: height)
-            todaysGoalCard(height: height)
+    private func yourProgressCard(width: CGFloat) -> some View {
+        let pointsGoal = 500
+        let pointsProgress = min(Double(focusPoints) / Double(pointsGoal), 1.0)
+        let goalProgress = todayGoalProgress
+        let ringSize: CGFloat = 76
+
+        VStack(alignment: .leading, spacing: 14) {
+            Text("YOUR PROGRESS")
+                .font(.system(size: 11.5, weight: .bold))
+                .foregroundStyle(AppTheme.warmTextSecondary)
+                .kerning(0.8)
+
+            HStack(spacing: 0) {
+                // Focus Points
+                VStack(spacing: 8) {
+                    Text("Focus Points")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(AppTheme.warmTextPrimary)
+
+                    Gauge(value: pointsProgress) {
+                        EmptyView()
+                    } currentValueLabel: {
+                        VStack(spacing: -2) {
+                            Text("\(focusPoints)")
+                                .font(.system(size: 15, weight: .bold, design: .rounded))
+                                .foregroundStyle(AppTheme.warmTextPrimary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
+                            Text("pts")
+                                .font(.system(size: 8, weight: .medium))
+                                .foregroundStyle(AppTheme.warmTextSecondary)
+                        }
+                    }
+                    .gaugeStyle(.accessoryCircularCapacity)
+                    .tint(AppTheme.orange)
+                    .scaleEffect(1.38)
+                    .frame(width: ringSize, height: ringSize)
+
+                    Text("Keep going!")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(AppTheme.warmTextSecondary)
+                }
+                .frame(maxWidth: .infinity)
+
+                Rectangle()
+                    .fill(AppTheme.orange.opacity(0.16))
+                    .frame(width: 1, height: 100)
+
+                // Today's Goal
+                VStack(spacing: 8) {
+                    Text("Today's Goal")
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(AppTheme.warmTextPrimary)
+
+                    Gauge(value: goalProgress) {
+                        EmptyView()
+                    } currentValueLabel: {
+                        VStack(spacing: -2) {
+                            Text("\(Int(goalProgress * 100))")
+                                .font(.system(size: 15, weight: .bold, design: .rounded))
+                                .foregroundStyle(AppTheme.warmTextPrimary)
+                                .contentTransition(.numericText())
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.5)
+                            Text("%")
+                                .font(.system(size: 8, weight: .medium))
+                                .foregroundStyle(AppTheme.warmTextSecondary)
+                        }
+                    }
+                    .gaugeStyle(.accessoryCircularCapacity)
+                    .tint(AppTheme.orange)
+                    .scaleEffect(1.38)
+                    .frame(width: ringSize, height: ringSize)
+
+                    Text(goalProgress >= 1.0 ? "Completed!" : (goalProgress > 0 ? "On track!" : "Start today!"))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(goalProgress >= 1.0 ? AppTheme.orange : AppTheme.warmTextSecondary)
+                }
+                .frame(maxWidth: .infinity)
+            }
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 16)
+        .frame(width: width)
+        .background(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .fill(Color(hex: "FFE3CC"))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(AppTheme.orange.opacity(0.14), lineWidth: 1)
+        )
         .opacity(appeared ? 1 : 0)
-        .offset(y: appeared ? 0 : 16)
+        .offset(y: appeared ? 0 : 18)
     }
 
     // MARK: Focus Points
@@ -418,7 +605,7 @@ struct HomeView: View {
     private func focusPointsCard(height: CGFloat) -> some View {
         let pointsGoal = 500
         let progress = min(Double(focusPoints) / Double(pointsGoal), 1.0)
-        let ringSize = min(height * 0.48, 72)
+        let ringSize = min(height * 0.48, 82)
 
         VStack(spacing: 6) {
             // Header
@@ -489,7 +676,7 @@ struct HomeView: View {
     @ViewBuilder
     private func todaysGoalCard(height: CGFloat) -> some View {
         let progress = todayGoalProgress
-        let ringSize = min(height * 0.48, 72)
+        let ringSize = min(height * 0.48, 82)
 
         VStack(spacing: 6) {
             // Header

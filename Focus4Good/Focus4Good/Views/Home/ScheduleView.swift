@@ -191,7 +191,7 @@ struct ScheduleView: View {
                                 selectedTask: $selectedTask,
                                 onEdit: { taskToEdit = task }
                             )
-                            .listRowBackground(AppTheme.cardBg)
+                            .listRowBackground(Color(hex: "FFF7ED"))
                         }
                         .onDelete { indexSet in
                             deleteTasks(at: indexSet, from: upcomingTasks)
@@ -218,7 +218,7 @@ struct ScheduleView: View {
                                 selectedTask: $selectedTask,
                                 onEdit: { taskToEdit = task }
                             )
-                            .listRowBackground(AppTheme.cardBg)
+                            .listRowBackground(Color(hex: "FFF7ED"))
                         }
                         .onDelete { indexSet in
                             deleteTasks(at: indexSet, from: anytimeTasks)
@@ -245,7 +245,7 @@ struct ScheduleView: View {
                                 selectedTask: $selectedTask,
                                 onEdit: { taskToEdit = task }
                             )
-                            .listRowBackground(AppTheme.cardBg)
+                            .listRowBackground(Color(hex: "FFF7ED"))
                         }
                         .onDelete { indexSet in
                             deleteTasks(at: indexSet, from: completedTasks)
@@ -325,18 +325,11 @@ struct ScheduleView: View {
                 showScanNotes = true
             } label: {
                 Image(systemName: "doc.text.viewfinder")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(AppTheme.orange)
-                    .frame(width: 50, height: 50)
-                    .background(
-                        Circle()
-                            .fill(Color(hex: "FFF7ED"))
-                            .overlay(
-                                Circle()
-                                    .stroke(AppTheme.orange.opacity(0.65), lineWidth: 1.5)
-                            )
-                    )
-                    .shadow(color: AppTheme.orange.opacity(0.22), radius: 7, x: 0, y: 3)
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(Circle().fill(AppTheme.orange))
+                    .shadow(color: AppTheme.orange.opacity(0.35), radius: 8, x: 0, y: 4)
             }
             .accessibilityLabel("Scan handwritten notes")
 
@@ -348,7 +341,7 @@ struct ScheduleView: View {
                     .foregroundStyle(.white)
                     .frame(width: 56, height: 56)
                     .background(Circle().fill(AppTheme.orange))
-                    .shadow(color: AppTheme.orange.opacity(0.4), radius: 8, x: 0, y: 4)
+                    .shadow(color: AppTheme.orange.opacity(0.35), radius: 8, x: 0, y: 4)
             }
             .accessibilityLabel("Add task")
         }
