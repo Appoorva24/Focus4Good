@@ -50,7 +50,7 @@ struct BraindumpEditorView: View {
                 .padding(32)
                 .background(
                     RoundedRectangle(cornerRadius: 24, style: .continuous)
-                        .fill(Color(.systemBackground))
+                        .fill(Color(hex: "FFF7ED"))
                         .shadow(color: .black.opacity(0.15), radius: 20, x: 0, y: 10)
                 )
                 .padding(.horizontal, 40)

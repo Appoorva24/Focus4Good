@@ -57,7 +57,7 @@ struct BraindumpDetailView: View {
                     ReadOnlyCanvasView(drawing: drawing)
                         .frame(maxWidth: .infinity)
                         .frame(height: UIScreen.main.bounds.height - 200)
-                        .background(Color(.systemBackground))
+                        .background(Color(hex: "FFF7ED"))
                         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .padding(.horizontal)
                         .padding(.bottom, 13)

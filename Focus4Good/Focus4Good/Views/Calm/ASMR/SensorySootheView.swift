@@ -186,7 +186,7 @@ struct SensorySootheView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground))
+                .fill(Color(hex: "FFF7ED"))
         )
         .padding(.horizontal)
     }
@@ -246,7 +246,7 @@ struct SensorySootheView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(.secondarySystemGroupedBackground))
+                .fill(Color(hex: "FFF7ED"))
         )
         .padding(.horizontal)
     }
@@ -308,7 +308,7 @@ struct SensorySootheView: View {
             .frame(height: 76)
             .background(
                 RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
+                    .fill(Color(hex: "FFF7ED"))
             )
         }
         .buttonStyle(.plain)

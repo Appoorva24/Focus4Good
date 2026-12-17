@@ -83,6 +83,7 @@ struct BraindumpHomeView: View {
                 } label: {
                     entryRow(entry)
                 }
+                .listRowBackground(Color(hex: "FFF7ED"))
                 .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                     Button(role: .destructive) {
                         deleteEntry(entry)

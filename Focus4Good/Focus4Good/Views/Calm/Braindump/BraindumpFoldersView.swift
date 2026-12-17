@@ -37,6 +37,7 @@ struct BraindumpFoldersView: View {
                                 .foregroundStyle(Color.accentColor)
                         }
                     }
+                    .listRowBackground(Color(hex: "FFF7ED"))
                 }
                 .onDelete(perform: deleteFolder)
             } header: {

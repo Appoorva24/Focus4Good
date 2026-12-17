@@ -346,7 +346,15 @@ struct BraindumpSortSheet: View {
             .padding(.top, 4)
         }
         .padding(16)
-        .glassCard(cornerRadius: 18)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color(hex: "FFF7ED"))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(AppTheme.orange.opacity(0.14), lineWidth: 1)
+        )
+        .shadow(color: AppTheme.orange.opacity(0.08), radius: 8, x: 0, y: 4)
     }
 
     private func tasksAddedBanner(count: Int) -> some View {
@@ -366,7 +374,15 @@ struct BraindumpSortSheet: View {
             Spacer()
         }
         .padding(16)
-        .glassCard(cornerRadius: 18)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color(hex: "FFF7ED"))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(AppTheme.orange.opacity(0.14), lineWidth: 1)
+        )
+        .shadow(color: AppTheme.orange.opacity(0.08), radius: 8, x: 0, y: 4)
     }
 
     // MARK: - Non-Task Category Card
@@ -411,7 +427,15 @@ struct BraindumpSortSheet: View {
             }
         }
         .padding(16)
-        .glassCard(cornerRadius: 18)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color(hex: "FFF7ED"))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(AppTheme.orange.opacity(0.14), lineWidth: 1)
+        )
+        .shadow(color: AppTheme.orange.opacity(0.08), radius: 8, x: 0, y: 4)
     }
 
     // MARK: - Actions

@@ -165,7 +165,7 @@ struct ASMRPlaylistDetailView: View {
             .padding(12)
             .background(
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(.secondarySystemGroupedBackground))
+                    .fill(Color(hex: "FFF7ED"))
             )
         }
         .buttonStyle(.plain)

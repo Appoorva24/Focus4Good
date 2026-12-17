@@ -41,6 +41,7 @@ struct BraindumpEntriesView: View {
                         }
                     }
                     .tint(.primary)
+                    .listRowBackground(Color(hex: "FFF7ED"))
                 }
                 .onDelete(perform: deleteEntry)
             } header: {

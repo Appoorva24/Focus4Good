@@ -20,7 +20,6 @@ struct BraindumpWriteView: View {
     @State private var showSavedPopup = false
     @State private var showDiscardConfirmation = false
     @State private var showNameAlert = false
-    @State private var showPermissionAlert = false
     @State private var entryTitle = ""
     @State private var isCanvasActive = false
     @State private var clearTrigger = UUID()
@@ -29,6 +28,7 @@ struct BraindumpWriteView: View {
     // Speech-to-Text State
     @State private var speechRecognizer = SpeechRecognizer()
     @State private var initialTextBeforeSpeech = ""
+    @State private var isAcceptingTranscript = false
     @State private var isPulsing = false
 
     // AI Sort State
@@ -52,7 +52,6 @@ struct BraindumpWriteView: View {
         .animation(.spring(response: 0.45, dampingFraction: 0.8), value: showSavedPopup)
         .navigationTitle("Braindump")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
         .toolbar { toolbarContent }
         .hideTabBar()
         .alert("Name your dump", isPresented: $showNameAlert) {
@@ -64,18 +63,6 @@ struct BraindumpWriteView: View {
                 performSave()
             }
                 .tint(.primary)
-        }
-        .alert("Microphone Access Required", isPresented: $showPermissionAlert) {
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) {
-                    UIApplication.shared.open(url)
-                }
-            }
-            Button("Cancel", role: .cancel) {
-                speechRecognizer.errorMessage = nil
-            }
-        } message: {
-            Text(speechRecognizer.errorMessage ?? "Please enable Microphone and Speech Recognition in Settings so you can speak your feelings into Braindump.")
         }
         .confirmationDialog(
             "Discard this dump?",
@@ -96,12 +83,16 @@ struct BraindumpWriteView: View {
             Text("Your thoughts won't be saved. That's okay — the act of writing itself helps clear your mind.")
         }
         .onChange(of: isEditorFocused) { _, focused in
-            if focused && speechRecognizer.state == .recording {
-                stopDictation()
+            if focused {
+                if speechRecognizer.state == .recording {
+                    stopDictation()
+                } else if speechRecognizer.state == .idle {
+                    isAcceptingTranscript = false
+                }
             }
         }
         .onChange(of: speechRecognizer.transcript) { _, newTranscript in
-            guard !newTranscript.isEmpty else { return }
+            guard !newTranscript.isEmpty, isAcceptingTranscript else { return }
             if initialTextBeforeSpeech.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 text = newTranscript
             } else if let lastChar = initialTextBeforeSpeech.last, lastChar.isWhitespace || lastChar.isNewline {
@@ -114,12 +105,9 @@ struct BraindumpWriteView: View {
             // When mic goes active, animate the pulse indicator
             isPulsing = listening
         }
-        .onChange(of: speechRecognizer.state) { _, newState in
-            if newState == .permissionDenied {
-                showPermissionAlert = true
-            }
-        }
         .onDisappear {
+            isAcceptingTranscript = false
+            isCanvasActive = false
             speechRecognizer.cancelListening()
         }
         .sheet(isPresented: $showSortSheet) {
@@ -186,10 +174,17 @@ struct BraindumpWriteView: View {
                 Circle()
                     .fill(Color.red)
                     .frame(width: 8, height: 8)
+                SpeechWaveformView(level: speechRecognizer.audioLevel)
                 Text("Listening… speak your thoughts")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppTheme.warmTextPrimary)
                 Spacer()
+                Text(speechRecognizer.selectedLanguage.shortLabel)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(AppTheme.orange)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(AppTheme.orange.opacity(0.12)))
             }
             .padding(.horizontal, 20)
             .transition(.opacity)
@@ -199,7 +194,7 @@ struct BraindumpWriteView: View {
                 ProgressView()
                     .controlSize(.small)
                     .tint(AppTheme.orange)
-                Text("Processing transcription…")
+                Text("Finalizing transcription…")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(AppTheme.warmTextSecondary)
                 Spacer()
@@ -216,7 +211,7 @@ struct BraindumpWriteView: View {
                     .font(.caption)
                     .foregroundStyle(AppTheme.destructive)
                     .fixedSize(horizontal: false, vertical: true)
-                Spacer()
+                Spacer(minLength: 4)
                 Button("Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(url)
@@ -224,6 +219,15 @@ struct BraindumpWriteView: View {
                 }
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(AppTheme.orange)
+                Button {
+                    speechRecognizer.clearError()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(AppTheme.warmTextSecondary)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss message")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
@@ -243,7 +247,21 @@ struct BraindumpWriteView: View {
                         .font(.caption)
                         .foregroundStyle(AppTheme.destructive)
                         .fixedSize(horizontal: false, vertical: true)
-                    Spacer()
+                    Spacer(minLength: 4)
+                    Button("Retry") {
+                        startDictation()
+                    }
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.orange)
+                    Button {
+                        speechRecognizer.clearError()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(AppTheme.warmTextSecondary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss error")
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 8)
@@ -265,6 +283,7 @@ struct BraindumpWriteView: View {
                 TextEditor(text: $text)
                     .focused($isEditorFocused)
                     .scrollContentBackground(.hidden)
+                    .contentMargins(.bottom, 72, for: .scrollContent)
                     .font(.body)
                     .padding(16)
 
@@ -279,15 +298,58 @@ struct BraindumpWriteView: View {
             }
             .background(
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(.systemBackground))
+                    .fill(Color(hex: "FFF7ED"))
             )
 
-            // Floating mic button — bottom right corner
-            micButton
-                .padding(16)
+            // Floating language selector + mic button — bottom right corner
+            HStack(alignment: .center, spacing: 10) {
+                languageSelectorButton
+                micButton
+            }
+            .padding(16)
         }
         .padding(.horizontal)
         .padding(.bottom, 13)
+    }
+
+    private var languageSelectorButton: some View {
+        let isBusy = speechRecognizer.state == .recording
+            || speechRecognizer.state == .requestingPermission
+            || speechRecognizer.state == .processing
+        return Menu {
+            ForEach(SpeechRecognizer.SpeechLanguage.allCases) { language in
+                let supported = speechRecognizer.isLanguageSupported(language)
+                Button {
+                    speechRecognizer.selectedLanguage = language
+                    speechRecognizer.clearError()
+                } label: {
+                    HStack {
+                        Text(supported ? language.displayName : "\(language.displayName) (Unavailable)")
+                        if speechRecognizer.selectedLanguage == language {
+                            Image(systemName: "checkmark")
+                        }
+                    }
+                }
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "globe")
+                    .font(.caption2.weight(.semibold))
+                Text(speechRecognizer.selectedLanguage.shortLabel)
+                    .font(.caption.weight(.semibold))
+            }
+            .foregroundStyle(AppTheme.warmTextPrimary)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                Capsule()
+                    .fill(Color(hex: "FFEDD5"))
+                    .shadow(color: .black.opacity(0.06), radius: 4, x: 0, y: 2)
+            )
+        }
+        .disabled(isBusy)
+        .opacity(isBusy ? 0.55 : 1.0)
+        .accessibilityLabel("Speech recognition language: \(speechRecognizer.selectedLanguage.displayName)")
     }
 
     private var micButton: some View {
@@ -340,7 +402,7 @@ struct BraindumpWriteView: View {
         )
         .background(
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(.systemBackground))
+                .fill(Color(hex: "FFF7ED"))
         )
         .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
         .padding(.horizontal)
@@ -351,24 +413,6 @@ struct BraindumpWriteView: View {
 
     @ToolbarContentBuilder
     private var toolbarContent: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button {
-                stopDictation()
-                isCanvasActive = false
-                if canSave {
-                    showDiscardConfirmation = true
-                } else {
-                    dismiss()
-                }
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "chevron.backward")
-                        .font(.system(size: 17, weight: .semibold))
-                    Text("Back")
-                }
-            }
-        }
-
         if selectedMode == .draw && hasDrawing {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -464,7 +508,7 @@ struct BraindumpWriteView: View {
             .padding(32)
             .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color(.systemBackground))
+                    .fill(Color(hex: "FFF7ED"))
                     .shadow(color: .black.opacity(0.15), radius: 20, x: 0, y: 10)
             )
             .padding(.horizontal, 40)
@@ -477,6 +521,7 @@ struct BraindumpWriteView: View {
     private func startDictation() {
         isEditorFocused = false
         initialTextBeforeSpeech = text
+        isAcceptingTranscript = true
         speechRecognizer.transcript = ""
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         speechRecognizer.startListening()
@@ -484,6 +529,7 @@ struct BraindumpWriteView: View {
 
     private func stopDictation() {
         if speechRecognizer.state == .requestingPermission {
+            isAcceptingTranscript = false
             speechRecognizer.cancelListening()
             return
         }
@@ -524,6 +570,26 @@ struct BraindumpWriteView: View {
             )
         }
         showSavedPopup = true
+    }
+}
+
+private struct SpeechWaveformView: View {
+    let level: Float
+
+    private let barWeights: [CGFloat] = [0.45, 0.8, 1.0, 0.75, 0.5]
+
+    var body: some View {
+        HStack(spacing: 2.5) {
+            ForEach(barWeights.indices, id: \.self) { index in
+                let clamped = CGFloat(min(max(level, 0.08), 1.0))
+                let height = 4 + (10 * clamped * barWeights[index])
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(AppTheme.orange)
+                    .frame(width: 2.5, height: height)
+            }
+        }
+        .frame(height: 14, alignment: .center)
+        .animation(.easeOut(duration: 0.1), value: level)
     }
 }
 
