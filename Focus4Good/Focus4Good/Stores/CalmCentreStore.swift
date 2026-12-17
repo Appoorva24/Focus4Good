@@ -201,9 +201,27 @@ class CalmCentreStore {
     }
 
     // MARK: - ASMR
-    func playAsmrSound(_ sound: AsmrSound) {
+    @MainActor
+    func playAsmrSound(_ sound: AsmrSound, in queue: [AsmrSound]? = nil) {
+        let resolvedQueue = (queue?.isEmpty == false) ? queue! : Self.defaultAsmrPlaylist(for: sound)
         activeAsmrSound = sound
         saveRecentAsmrSound(sound)
+        ASMRAudioService.shared.play(sound: sound, in: resolvedQueue)
+    }
+
+    @MainActor
+    func syncActiveAsmrSound(_ sound: AsmrSound) {
+        activeAsmrSound = sound
+        saveRecentAsmrSound(sound)
+    }
+
+    private static func defaultAsmrPlaylist(for sound: AsmrSound) -> [AsmrSound] {
+        if let playlist = ASMRData.playlists.first(where: { playlist in
+            playlist.sounds.contains { $0.id == sound.id || $0.name == sound.name }
+        }) {
+            return playlist.sounds
+        }
+        return [sound]
     }
 
     func saveRecentAsmrSound(_ sound: AsmrSound) {

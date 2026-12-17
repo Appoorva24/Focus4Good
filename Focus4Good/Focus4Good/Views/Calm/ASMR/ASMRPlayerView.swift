@@ -70,7 +70,7 @@ struct ASMRPlayerView: View {
         }
         .onAppear {
             store.isASMRPlayerPresented = true
-            if audio.isLoaded(soundName: sound.name) {
+            if audio.isLoaded(sound: sound) {
                 // Same sound is already loaded (playing or paused) — resume from current position
                 isPlaying = audio.isPlaying
                 duration = audio.duration
@@ -79,6 +79,16 @@ struct ASMRPlayerView: View {
             } else {
                 startPlaying()
             }
+        }
+        .onChange(of: sound.id) { _, _ in
+            isPlaying = audio.isPlaying
+            duration = audio.duration
+            currentTime = audio.currentTime
+            if isPlaying { startTimer() } else { stopTimer() }
+        }
+        .onChange(of: audio.isPlaying) { _, playing in
+            isPlaying = playing
+            if playing { startTimer() } else { stopTimer() }
         }
         .onDisappear { 
             store.isASMRPlayerPresented = false
@@ -210,11 +220,10 @@ struct ASMRPlayerView: View {
 
     private func startPlaying() {
         store.playAsmrSound(sound)
-        audio.play(soundName: sound.name)
-        isPlaying = true
+        isPlaying = audio.isPlaying
         duration = audio.duration
-        currentTime = 0
-        startTimer()
+        currentTime = audio.currentTime
+        if isPlaying { startTimer() }
     }
 
     private func pausePlaying() {
@@ -232,10 +241,11 @@ struct ASMRPlayerView: View {
     private func startTimer() {
         stopTimer()
         timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in
-            guard !isSeeking else { return }
-            currentTime = audio.currentTime
-            duration = audio.duration
-            if currentTime >= duration, duration > 0 { pausePlaying() }
+            Task { @MainActor in
+                guard !isSeeking else { return }
+                currentTime = audio.currentTime
+                duration = audio.duration
+            }
         }
     }
 

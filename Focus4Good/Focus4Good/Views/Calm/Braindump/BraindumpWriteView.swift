@@ -1,7 +1,5 @@
 import SwiftUI
 import PencilKit
-import Speech
-import AVFoundation
 
 struct BraindumpWriteView: View {
 
@@ -97,6 +95,11 @@ struct BraindumpWriteView: View {
         } message: {
             Text("Your thoughts won't be saved. That's okay — the act of writing itself helps clear your mind.")
         }
+        .onChange(of: isEditorFocused) { _, focused in
+            if focused && speechRecognizer.state == .recording {
+                stopDictation()
+            }
+        }
         .onChange(of: speechRecognizer.transcript) { _, newTranscript in
             guard !newTranscript.isEmpty else { return }
             if initialTextBeforeSpeech.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -111,8 +114,8 @@ struct BraindumpWriteView: View {
             // When mic goes active, animate the pulse indicator
             isPulsing = listening
         }
-        .onChange(of: speechRecognizer.errorMessage) { _, error in
-            if error != nil && speechRecognizer.isPermissionError {
+        .onChange(of: speechRecognizer.state) { _, newState in
+            if newState == .permissionDenied {
                 showPermissionAlert = true
             }
         }
@@ -131,38 +134,7 @@ struct BraindumpWriteView: View {
             modePicker
 
             if selectedMode == .write {
-                if speechRecognizer.isListening {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(Color.red)
-                            .frame(width: 8, height: 8)
-                        Text("Listening… speak your thoughts")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(AppTheme.warmTextPrimary)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 20)
-                    .transition(.opacity)
-                } else if let speechError = speechRecognizer.errorMessage, !speechRecognizer.isPermissionError {
-                    HStack(spacing: 8) {
-                        Image(systemName: "mic.slash.fill")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.destructive)
-                        Text(speechError)
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.destructive)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Spacer()
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(AppTheme.destructive.opacity(0.1))
-                    )
-                    .padding(.horizontal)
-                }
-
+                speechStatusBanner
                 textEditorArea
             } else {
                 drawingCanvasArea
@@ -190,6 +162,100 @@ struct BraindumpWriteView: View {
                 isEditorFocused = false
                 isCanvasActive = true
             }
+        }
+    }
+
+    @ViewBuilder
+    private var speechStatusBanner: some View {
+        switch speechRecognizer.state {
+        case .requestingPermission:
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(AppTheme.orange)
+                Text("Preparing microphone…")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.warmTextSecondary)
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .transition(.opacity)
+
+        case .recording:
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(Color.red)
+                    .frame(width: 8, height: 8)
+                Text("Listening… speak your thoughts")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.warmTextPrimary)
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .transition(.opacity)
+
+        case .processing:
+            HStack(spacing: 8) {
+                ProgressView()
+                    .controlSize(.small)
+                    .tint(AppTheme.orange)
+                Text("Processing transcription…")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(AppTheme.warmTextSecondary)
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .transition(.opacity)
+
+        case .permissionDenied:
+            HStack(spacing: 8) {
+                Image(systemName: "mic.slash.fill")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.destructive)
+                Text(speechRecognizer.errorMessage ?? "Microphone or speech recognition access denied.")
+                    .font(.caption)
+                    .foregroundStyle(AppTheme.destructive)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer()
+                Button("Settings") {
+                    if let url = URL(string: UIApplication.openSettingsURLString) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(AppTheme.orange)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(AppTheme.destructive.opacity(0.1))
+            )
+            .padding(.horizontal)
+
+        case .unavailable, .error:
+            if let speechError = speechRecognizer.errorMessage {
+                HStack(spacing: 8) {
+                    Image(systemName: "mic.slash.fill")
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.destructive)
+                    Text(speechError)
+                        .font(.caption)
+                        .foregroundStyle(AppTheme.destructive)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .fill(AppTheme.destructive.opacity(0.1))
+                )
+                .padding(.horizontal)
+            }
+
+        case .idle:
+            EmptyView()
         }
     }
 
@@ -225,32 +291,40 @@ struct BraindumpWriteView: View {
     }
 
     private var micButton: some View {
-        Button {
-            if speechRecognizer.isListening {
+        let isBusy = speechRecognizer.state == .requestingPermission || speechRecognizer.state == .processing
+        return Button {
+            if speechRecognizer.state == .recording {
                 stopDictation()
-            } else {
+            } else if !isBusy {
                 startDictation()
             }
         } label: {
             ZStack {
                 Circle()
-                    .fill(speechRecognizer.isListening ? Color.red : Color.accentColor)
+                    .fill(speechRecognizer.state == .recording ? Color.red : Color.accentColor)
                     .frame(width: 52, height: 52)
-                    .shadow(color: (speechRecognizer.isListening ? Color.red : Color.accentColor).opacity(0.4), radius: 8, x: 0, y: 4)
-                    .scaleEffect(speechRecognizer.isListening && isPulsing ? 1.12 : 1.0)
+                    .shadow(color: (speechRecognizer.state == .recording ? Color.red : Color.accentColor).opacity(0.4), radius: 8, x: 0, y: 4)
+                    .scaleEffect(speechRecognizer.state == .recording && isPulsing ? 1.12 : 1.0)
                     .animation(
-                        speechRecognizer.isListening
+                        speechRecognizer.state == .recording
                             ? .easeInOut(duration: 0.6).repeatForever(autoreverses: true)
                             : .default,
                         value: isPulsing
                     )
 
-                Image(systemName: speechRecognizer.isListening ? "stop.fill" : "mic.fill")
-                    .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
+                if isBusy {
+                    ProgressView()
+                        .tint(.white)
+                } else {
+                    Image(systemName: speechRecognizer.state == .recording ? "stop.fill" : "mic.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
             }
         }
+        .disabled(isBusy)
         .buttonStyle(.plain)
+        .accessibilityLabel(speechRecognizer.state == .recording ? "Stop recording" : "Start voice recording")
         .onAppear {
             if speechRecognizer.isListening { isPulsing = true }
         }
@@ -409,7 +483,11 @@ struct BraindumpWriteView: View {
     }
 
     private func stopDictation() {
-        guard speechRecognizer.isListening else { return }
+        if speechRecognizer.state == .requestingPermission {
+            speechRecognizer.cancelListening()
+            return
+        }
+        guard speechRecognizer.isListening || speechRecognizer.state == .recording else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         speechRecognizer.stopListening()
     }

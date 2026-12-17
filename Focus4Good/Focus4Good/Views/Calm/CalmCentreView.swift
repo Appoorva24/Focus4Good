@@ -18,17 +18,23 @@ struct CalmCentreView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    Button { showBraindump = true } label: { braindumpCard }
-                        .buttonStyle(.plain)
+            GeometryReader { geo in
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 24) {
+                        Button { showBraindump = true } label: { braindumpCard }
+                            .buttonStyle(.plain)
 
-                    relaxationToolsSection
-                    dailyTipRow
+                        relaxationToolsSection
+
+                        Spacer(minLength: 16)
+
+                        dailyTipRow
+                    }
+                    .padding(.horizontal)
+                    .padding(.top, 8)
+                    .padding(.bottom, 20)
+                    .frame(minHeight: geo.size.height)
                 }
-                .padding(.horizontal)
-                .padding(.top, 8)
-                .padding(.bottom, 24)
             }
             .background(AppTheme.appGradient.ignoresSafeArea())
             .navigationTitle("Calm Centre")
@@ -136,7 +142,7 @@ struct CalmCentreView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .frame(height: 50)
-                        .background(Color(.secondarySystemGroupedBackground))
+                        .background(Color(hex: "FFF7ED"))
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 4)
@@ -165,7 +171,7 @@ struct CalmCentreView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .frame(height: 50)
-                        .background(Color(.secondarySystemGroupedBackground))
+                        .background(Color(hex: "FFF7ED"))
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 4)
@@ -192,7 +198,7 @@ struct CalmCentreView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .frame(height: 35)
-                        .background(Color(.secondarySystemGroupedBackground))
+                        .background(Color(hex: "FFF7ED"))
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 4)
@@ -221,7 +227,7 @@ struct CalmCentreView: View {
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .frame(height: 35)
-                        .background(Color(.secondarySystemGroupedBackground))
+                        .background(Color(hex: "FFF7ED"))
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .shadow(color: .black.opacity(0.04), radius: 8, x: 0, y: 4)
@@ -236,73 +242,24 @@ struct CalmCentreView: View {
     }
 
     private var dailyTipRow: some View {
-        HStack(alignment: .top, spacing: 14) {
-            ZStack {
-                Circle()
-                    .fill(Color.orange.opacity(0.18))
-                    .frame(width: 44, height: 44)
+        VStack(spacing: 8) {
+            Text("\"\(todayTip.quote)\"")
+                .font(.subheadline)
+                .fontWeight(.medium)
+                .italic()
+                .foregroundStyle(AppTheme.warmTextPrimary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
 
-                Image(systemName: "lightbulb.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(Color.orange)
-            }
-            .padding(.top, 2)
-
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    Text("Daily ADHD Tip")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(.primary)
-
-                    Text(todayTip.category)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.orange)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(
-                            Capsule()
-                                .fill(Color.orange.opacity(0.15))
-                        )
-
-                    Spacer()
-
-                    Button {
-                        withAnimation(.spring(response: 0.4, dampingFraction: 0.75)) {
-                            currentTipIndex += 1
-                        }
-                    } label: {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(.secondary)
-                            .padding(6)
-                            .background(Circle().fill(Color(.tertiarySystemFill)))
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Next ADHD Tip")
-                }
-
-                Text("\"\(todayTip.quote)\"")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.primary.opacity(0.9))
-                    .italic()
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Text(todayTip.actionableTip)
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineSpacing(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            Text("— \(todayTip.author)")
+                .font(.caption)
+                .fontWeight(.medium)
+                .foregroundStyle(AppTheme.warmTextSecondary)
+                .multilineTextAlignment(.center)
         }
-        .padding(16)
-        .background(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .fill(Color.orange.opacity(0.08))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .stroke(Color.orange.opacity(0.15), lineWidth: 1)
-                )
-        )
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 8)
     }
 }
 

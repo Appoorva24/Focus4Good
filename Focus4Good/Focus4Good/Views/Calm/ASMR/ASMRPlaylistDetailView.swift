@@ -173,7 +173,7 @@ struct ASMRPlaylistDetailView: View {
     
     private func play(sound: AsmrSound) {
         selectedSound = sound
-        store.playAsmrSound(sound)
+        store.playAsmrSound(sound, in: playlist.sounds)
         store.showGlobalASMRPlayer = true
     }
     

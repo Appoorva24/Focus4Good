@@ -1,28 +1,33 @@
-import Foundation
-import Speech
 import AVFoundation
+import Foundation
 import Observation
+import Speech
 
 @Observable
 @MainActor
 final class SpeechRecognizer {
 
+    enum RecordingState: Equatable {
+        case idle
+        case requestingPermission
+        case recording
+        case processing
+        case permissionDenied
+        case unavailable
+        case error
+    }
+
     var transcript: String = ""
     var isListening: Bool = false
+    var state: RecordingState = .idle
     var errorMessage: String?
     var isPermissionError: Bool = false
 
-    // MARK: - Legacy SFSpeechRecognizer State
+    // MARK: - Speech & Audio Pipeline
     private var recognizer: SFSpeechRecognizer?
     private var audioEngine: AVAudioEngine?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
-
-    // MARK: - iOS 26+ SpeechAnalyzer State (Any stored property holds type-erased Any? for iOS 18 compatibility)
-    private var modernInputContinuation: Any?
-    private var modernAnalyzer: Any?
-    private var modernResultsTask: Task<Void, Never>?
-    private var isUsingModernAnalyzer = false
 
     // MARK: - Lifecycle State
     private var activeSessionID = UUID()
@@ -31,6 +36,8 @@ final class SpeechRecognizer {
     private var hasRetriedWithUSLocale = false
     private var hasRetriedOnDevice = false
     private var stopGraceTask: Task<Void, Never>?
+    private var interruptionObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
 
     init() {
         recognizer = Self.makeAvailableRecognizer(preferUSFirst: Self.isSimulator)
@@ -69,13 +76,14 @@ final class SpeechRecognizer {
     // MARK: - Controls
 
     func startListening() {
-        guard !isStarting else { return }
+        guard !isStarting, state != .recording, state != .processing else { return }
         isStarting = true
         errorMessage = nil
         isPermissionError = false
         transcript = ""
         hasRetriedWithUSLocale = false
         hasRetriedOnDevice = false
+        state = .requestingPermission
 
         Task { @MainActor in
             defer { self.isStarting = false }
@@ -83,21 +91,15 @@ final class SpeechRecognizer {
             guard await requestSpeechPermission(),
                   await requestMicrophonePermission() else { return }
 
-            await startBestAvailablePipeline()
+            beginRecordingSession()
         }
     }
 
     func stopListening() {
-        guard isListening || audioEngine != nil || task != nil || isUsingModernAnalyzer else { return }
+        guard state == .recording || isListening || audioEngine != nil || task != nil else { return }
         isStoppingManually = true
         isListening = false
-
-        if isUsingModernAnalyzer {
-            if #available(iOS 26.0, *) {
-                stopModernAnalyzerGracefully()
-                return
-            }
-        }
+        state = .processing
 
         stopAudioEngineOnly()
         request?.endAudio()
@@ -105,9 +107,9 @@ final class SpeechRecognizer {
         let stoppingSessionID = activeSessionID
         stopGraceTask?.cancel()
         stopGraceTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 750_000_000)
+            try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard let self, self.activeSessionID == stoppingSessionID else { return }
-            self.teardownRecognitionTaskAndSession()
+            self.finalizeAndReset()
         }
     }
 
@@ -117,52 +119,7 @@ final class SpeechRecognizer {
         activeSessionID = UUID()
         stopGraceTask?.cancel()
         stopGraceTask = nil
-        teardownAll()
-    }
-
-    private func stopAudioEngineOnly() {
-        if let engine = audioEngine {
-            if engine.isRunning {
-                engine.stop()
-            }
-            engine.inputNode.removeTap(onBus: 0)
-        }
-        audioEngine = nil
-    }
-
-    private func teardownRecognitionTaskAndSession() {
-        stopGraceTask?.cancel()
-        stopGraceTask = nil
-        task?.finish()
-        task = nil
-        request = nil
-        isListening = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-    }
-
-    private func teardownAll() {
-        stopGraceTask?.cancel()
-        stopGraceTask = nil
-        stopAudioEngineOnly()
-
-        if #available(iOS 26.0, *) {
-            (modernInputContinuation as? AsyncStream<AnalyzerInput>.Continuation)?.finish()
-            modernInputContinuation = nil
-            modernResultsTask?.cancel()
-            modernResultsTask = nil
-            if let analyzer = modernAnalyzer as? SpeechAnalyzer {
-                Task { await analyzer.cancelAndFinishNow() }
-            }
-            modernAnalyzer = nil
-        }
-        isUsingModernAnalyzer = false
-
-        request?.endAudio()
-        task?.cancel()
-        request = nil
-        task = nil
-        isListening = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        teardownAll(nextState: .idle)
     }
 
     // MARK: - Permissions
@@ -183,28 +140,43 @@ final class SpeechRecognizer {
             return true
         case .denied, .restricted:
             isPermissionError = true
+            state = .permissionDenied
             errorMessage = "Speech recognition is denied. Please enable it in Settings → Privacy & Security → Speech Recognition."
             return false
         default:
-            isPermissionError = true
+            isPermissionError = false
+            state = .unavailable
             errorMessage = "Speech recognition is not available on this device."
             return false
         }
     }
 
     private func requestMicrophonePermission() async -> Bool {
-        let granted = await AVAudioApplication.requestRecordPermission()
+        let currentPermission = AVAudioApplication.shared.recordPermission
+        let granted: Bool
+        switch currentPermission {
+        case .granted:
+            granted = true
+        case .denied:
+            granted = false
+        case .undetermined:
+            granted = await AVAudioApplication.requestRecordPermission()
+        @unknown default:
+            granted = await AVAudioApplication.requestRecordPermission()
+        }
+
         if !granted {
             isPermissionError = true
+            state = .permissionDenied
             errorMessage = "Microphone access is denied. Please enable it in Settings → Privacy & Security → Microphone."
         }
         return granted
     }
 
-    // MARK: - Pipeline Selection
+    // MARK: - Recording Pipeline
 
-    private func startBestAvailablePipeline() async {
-        teardownAll()
+    private func beginRecordingSession() {
+        teardownAll(nextState: .requestingPermission)
         let sessionID = UUID()
         activeSessionID = sessionID
         isStoppingManually = false
@@ -215,171 +187,13 @@ final class SpeechRecognizer {
         BreatheAudioService.shared.stopAll()
         JPMRAudioService.shared.stopAll()
 
-        if #available(iOS 26.0, *) {
-            if await tryStartModernSpeechAnalyzer(sessionID: sessionID) {
-                return
-            }
-            guard activeSessionID == sessionID else { return }
-        }
-
-        beginLegacyRecording(sessionID: sessionID, forceUSLocale: false, forceOnDevice: false)
+        startRecognitionPipeline(sessionID: sessionID, forceUSLocale: false, forceOnDevice: false)
     }
 
-    // MARK: - Tier 1: iOS 26+ On-Device SpeechAnalyzer + SpeechTranscriber (No API Key)
-
-    @available(iOS 26.0, *)
-    private func tryStartModernSpeechAnalyzer(sessionID: UUID) async -> Bool {
-        guard SpeechTranscriber.isAvailable else { return false }
-
-        var supportedLocale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale.current)
-        if supportedLocale == nil {
-            supportedLocale = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US"))
-        }
-        guard let locale = supportedLocale else { return false }
-
-        let transcriber = SpeechTranscriber(locale: locale, preset: .progressiveTranscription)
-        let status = await AssetInventory.status(forModules: [transcriber])
-        if status == .unsupported {
-            return false
-        }
-
-        if status != .installed {
-            do {
-                if let installer = try await AssetInventory.assetInstallationRequest(supporting: [transcriber]) {
-                    try await installer.downloadAndInstall()
-                }
-            } catch {
-                return false
-            }
-        }
-
-        guard activeSessionID == sessionID else { return false }
-
-        do {
-            let session = AVAudioSession.sharedInstance()
-            do {
-                try session.setCategory(.record, mode: .measurement, options: [])
-            } catch {
-                try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker])
-            }
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
-        } catch {
-            return false
-        }
-
-        let engine = AVAudioEngine()
-        let inputNode = engine.inputNode
-        inputNode.removeTap(onBus: 0)
-        let tapFormat = inputNode.outputFormat(forBus: 0)
-        guard tapFormat.sampleRate > 0, tapFormat.channelCount > 0 else {
-            return false
-        }
-
-        let analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber])
-        let analyzer = SpeechAnalyzer(modules: [transcriber])
-
-        do {
-            if let analyzerFormat {
-                try await analyzer.prepareToAnalyze(in: analyzerFormat)
-            }
-        } catch {
-            return false
-        }
-
-        guard activeSessionID == sessionID else { return false }
-
-        let (inputSequence, continuation) = AsyncStream.makeStream(of: AnalyzerInput.self)
-        Self.attachModernAudioTap(
-            on: inputNode,
-            tapFormat: tapFormat,
-            targetFormat: analyzerFormat,
-            continuation: continuation
-        )
-
-        audioEngine = engine
-        modernAnalyzer = analyzer
-        modernInputContinuation = continuation
-        isUsingModernAnalyzer = true
-
-        modernResultsTask = Task { @MainActor [weak self] in
-            var finalizedPrefix = ""
-            do {
-                for try await result in transcriber.results {
-                    guard let self, self.activeSessionID == sessionID else { break }
-                    let piece = String(result.text.characters)
-                    if result.isFinal {
-                        finalizedPrefix = Self.appendSegment(finalizedPrefix, piece)
-                        if !finalizedPrefix.isEmpty {
-                            self.transcript = finalizedPrefix
-                        }
-                    } else {
-                        let combined = Self.appendSegment(finalizedPrefix, piece)
-                        if !combined.isEmpty {
-                            self.transcript = combined
-                        }
-                    }
-                }
-            } catch {
-                guard let self, self.activeSessionID == sessionID, !self.isStoppingManually else { return }
-                // If modern analyzer fails before capturing text, transparently fall back to SFSpeechRecognizer
-                if self.transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    let retrySessionID = UUID()
-                    self.activeSessionID = retrySessionID
-                    self.beginLegacyRecording(sessionID: retrySessionID, forceUSLocale: false, forceOnDevice: false)
-                } else {
-                    self.teardownAll()
-                }
-            }
-        }
-
-        do {
-            engine.prepare()
-            try engine.start()
-            try await analyzer.start(inputSequence: inputSequence)
-            isListening = true
-            errorMessage = nil
-            return true
-        } catch {
-            teardownAll()
-            activeSessionID = sessionID
-            return false
-        }
-    }
-
-    @available(iOS 26.0, *)
-    private func stopModernAnalyzerGracefully() {
-        stopAudioEngineOnly()
-        (modernInputContinuation as? AsyncStream<AnalyzerInput>.Continuation)?.finish()
-        modernInputContinuation = nil
-
-        let analyzer = modernAnalyzer as? SpeechAnalyzer
-        let stoppingSessionID = activeSessionID
-
-        Task { @MainActor [weak self] in
-            if let analyzer {
-                try? await analyzer.finalizeAndFinishThroughEndOfInput()
-            }
-            try? await Task.sleep(nanoseconds: 250_000_000)
-            guard let self, self.activeSessionID == stoppingSessionID else { return }
-            self.teardownAll()
-        }
-    }
-
-    private static func appendSegment(_ base: String, _ segment: String) -> String {
-        let trimmedBase = base.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedSeg = segment.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmedBase.isEmpty { return trimmedSeg }
-        if trimmedSeg.isEmpty { return trimmedBase }
-        return "\(trimmedBase) \(trimmedSeg)"
-    }
-
-    // MARK: - Tier 2: Legacy SFSpeechRecognizer Fallback
-
-    private func beginLegacyRecording(sessionID: UUID, forceUSLocale: Bool, forceOnDevice: Bool) {
-        teardownAll()
+    private func startRecognitionPipeline(sessionID: UUID, forceUSLocale: Bool, forceOnDevice: Bool) {
+        teardownAll(nextState: .requestingPermission)
         activeSessionID = sessionID
         isStoppingManually = false
-        isUsingModernAnalyzer = false
 
         if forceUSLocale {
             recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US"))
@@ -389,6 +203,7 @@ final class SpeechRecognizer {
 
         guard let recognizer, recognizer.isAvailable else {
             isPermissionError = false
+            state = .unavailable
             errorMessage = "Speech recognizer is unavailable. Please enable Dictation in Settings."
             return
         }
@@ -396,22 +211,26 @@ final class SpeechRecognizer {
         do {
             let session = AVAudioSession.sharedInstance()
             do {
-                try session.setCategory(.record, mode: .measurement, options: [])
+                try session.setCategory(.record, mode: .measurement, options: [.duckOthers])
             } catch {
-                try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker])
+                try session.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .duckOthers])
             }
             try session.setActive(true, options: .notifyOthersOnDeactivation)
         } catch {
             isPermissionError = false
+            state = .error
             errorMessage = "Could not configure audio session: \(error.localizedDescription)"
             return
         }
+
+        installAudioSessionObservers(for: sessionID)
 
         let engine = AVAudioEngine()
         audioEngine = engine
 
         let req = SFSpeechAudioBufferRecognitionRequest()
         req.shouldReportPartialResults = true
+        req.taskHint = .dictation
         if forceOnDevice && recognizer.supportsOnDeviceRecognition {
             req.requiresOnDeviceRecognition = true
         }
@@ -427,13 +246,14 @@ final class SpeechRecognizer {
 
         guard hasValidOutput || hasValidInput else {
             isPermissionError = false
+            state = .unavailable
             errorMessage = "No microphone input detected. Check Simulator → I/O → Audio Input."
-            teardownAll()
+            teardownAll(nextState: .unavailable)
             return
         }
 
         let tapFormat = hasValidOutput ? outputFormat : inputFormat
-        Self.attachLegacyAudioTap(on: inputNode, format: tapFormat, request: req)
+        Self.attachAudioTap(on: inputNode, format: tapFormat, request: req)
 
         task = Self.startRecognitionTask(
             recognizer: recognizer,
@@ -441,7 +261,7 @@ final class SpeechRecognizer {
         ) { [weak self] result, error in
             Task { @MainActor [weak self] in
                 guard let self, self.activeSessionID == sessionID else { return }
-                self.handleLegacyRecognitionEvent(
+                self.handleRecognitionEvent(
                     result: result,
                     error: error,
                     recognizer: recognizer,
@@ -454,15 +274,16 @@ final class SpeechRecognizer {
             engine.prepare()
             try engine.start()
             isListening = true
+            state = .recording
             errorMessage = nil
         } catch {
             isPermissionError = false
             errorMessage = "Could not start recording: \(error.localizedDescription)"
-            teardownAll()
+            teardownAll(nextState: .error)
         }
     }
 
-    private func handleLegacyRecognitionEvent(
+    private func handleRecognitionEvent(
         result: SFSpeechRecognitionResult?,
         error: Error?,
         recognizer: SFSpeechRecognizer,
@@ -479,15 +300,16 @@ final class SpeechRecognizer {
 
         if let error {
             if isStoppingManually {
-                teardownRecognitionTaskAndSession()
+                finalizeAndReset()
                 return
             }
 
             let nsError = error as NSError
             let desc = error.localizedDescription.lowercased()
 
+            // Benign cancellation codes
             if nsError.code == 216 || nsError.code == 301 {
-                teardownAll()
+                teardownAll(nextState: .idle)
                 return
             }
 
@@ -496,8 +318,7 @@ final class SpeechRecognizer {
                normalizedLocale != "en-US",
                (desc.contains("initialize recognizer") || nsError.code == 300 || nsError.code == 1101) {
                 hasRetriedWithUSLocale = true
-                let nextSession = UUID()
-                beginLegacyRecording(sessionID: nextSession, forceUSLocale: true, forceOnDevice: false)
+                startRecognitionPipeline(sessionID: UUID(), forceUSLocale: true, forceOnDevice: false)
                 return
             }
 
@@ -505,8 +326,7 @@ final class SpeechRecognizer {
                recognizer.supportsOnDeviceRecognition,
                (nsError.code == 300 || nsError.code == 1101 || nsError.code == 203 || desc.contains("internet") || desc.contains("network")) {
                 hasRetriedOnDevice = true
-                let nextSession = UUID()
-                beginLegacyRecording(sessionID: nextSession, forceUSLocale: hasRetriedWithUSLocale, forceOnDevice: true)
+                startRecognitionPipeline(sessionID: UUID(), forceUSLocale: hasRetriedWithUSLocale, forceOnDevice: true)
                 return
             }
 
@@ -514,65 +334,115 @@ final class SpeechRecognizer {
                 if transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     isPermissionError = false
                     errorMessage = "No speech detected. Tap the mic and speak clearly."
+                    teardownAll(nextState: .error)
+                } else {
+                    teardownAll(nextState: .idle)
                 }
-                teardownAll()
                 return
             }
 
             isPermissionError = false
             if Self.isSimulator && (desc.contains("initialize recognizer") || nsError.code == 300 || nsError.code == 1101) {
-                errorMessage = "Simulator speech service couldn't start. Enable Dictation in Mac System Settings → Keyboard → Dictation, or tap the keyboard mic."
+                errorMessage = "Simulator speech service couldn't start. Enable Dictation in Mac System Settings → Keyboard → Dictation, or test on a physical iPhone."
             } else {
                 errorMessage = "Could not transcribe voice: \(error.localizedDescription)"
             }
-            teardownAll()
+            teardownAll(nextState: .error)
         } else if result?.isFinal == true {
-            teardownAll()
+            finalizeAndReset()
         }
+    }
+
+    // MARK: - Audio Session Interruptions & Cleanup
+
+    private func installAudioSessionObservers(for sessionID: UUID) {
+        removeAudioSessionObservers()
+        let center = NotificationCenter.default
+
+        interruptionObserver = center.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] notification in
+            let rawType = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            Task { @MainActor [weak self] in
+                guard let self, self.activeSessionID == sessionID else { return }
+                guard let rawType, let type = AVAudioSession.InterruptionType(rawValue: rawType) else { return }
+                if type == .began && (self.state == .recording || self.isListening) {
+                    self.stopListening()
+                }
+            }
+        }
+
+        routeChangeObserver = center.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: AVAudioSession.sharedInstance(),
+            queue: .main
+        ) { [weak self] notification in
+            let rawReason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            Task { @MainActor [weak self] in
+                guard let self, self.activeSessionID == sessionID else { return }
+                guard let rawReason,
+                      let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason),
+                      reason == .oldDeviceUnavailable,
+                      (self.state == .recording || self.isListening) else { return }
+                self.stopListening()
+            }
+        }
+    }
+
+    private func removeAudioSessionObservers() {
+        let center = NotificationCenter.default
+        if let interruptionObserver {
+            center.removeObserver(interruptionObserver)
+            self.interruptionObserver = nil
+        }
+        if let routeChangeObserver {
+            center.removeObserver(routeChangeObserver)
+            self.routeChangeObserver = nil
+        }
+    }
+
+    private func stopAudioEngineOnly() {
+        if let engine = audioEngine {
+            if engine.isRunning {
+                engine.stop()
+            }
+            engine.inputNode.removeTap(onBus: 0)
+        }
+        audioEngine = nil
+    }
+
+    private func finalizeAndReset() {
+        stopGraceTask?.cancel()
+        stopGraceTask = nil
+        stopAudioEngineOnly()
+        removeAudioSessionObservers()
+        task?.finish()
+        task = nil
+        request = nil
+        isListening = false
+        state = .idle
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    private func teardownAll(nextState: RecordingState) {
+        stopGraceTask?.cancel()
+        stopGraceTask = nil
+        stopAudioEngineOnly()
+        removeAudioSessionObservers()
+        request?.endAudio()
+        task?.cancel()
+        request = nil
+        task = nil
+        isListening = false
+        state = nextState
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     // MARK: - Nonisolated Audio & Recognition Callbacks
 
-    @available(iOS 26.0, *)
-    nonisolated private static func attachModernAudioTap(
-        on inputNode: AVAudioInputNode,
-        tapFormat: AVAudioFormat,
-        targetFormat: AVAudioFormat?,
-        continuation: AsyncStream<AnalyzerInput>.Continuation
-    ) {
-        let converter: AVAudioConverter? = {
-            guard let targetFormat, targetFormat != tapFormat else { return nil }
-            return AVAudioConverter(from: tapFormat, to: targetFormat)
-        }()
-
-        inputNode.installTap(onBus: 0, bufferSize: 1024, format: tapFormat) { buffer, _ in
-            if let converter, let targetFormat {
-                let ratio = targetFormat.sampleRate / max(tapFormat.sampleRate, 1)
-                let capacity = max(1, AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1)
-                guard let converted = AVAudioPCMBuffer(pcmFormat: targetFormat, frameCapacity: capacity) else {
-                    return
-                }
-                var consumed = false
-                var convError: NSError?
-                converter.convert(to: converted, error: &convError) { _, outStatus in
-                    if consumed {
-                        outStatus.pointee = .noDataNow
-                        return nil
-                    }
-                    consumed = true
-                    outStatus.pointee = .haveData
-                    return buffer
-                }
-                if convError == nil && converted.frameLength > 0 {
-                    continuation.yield(AnalyzerInput(buffer: converted))
-                }
-            } else {
-                continuation.yield(AnalyzerInput(buffer: buffer))
-            }
-        }
-    }
-
-    nonisolated private static func attachLegacyAudioTap(
+    nonisolated private static func attachAudioTap(
         on inputNode: AVAudioInputNode,
         format: AVAudioFormat,
         request: SFSpeechAudioBufferRecognitionRequest

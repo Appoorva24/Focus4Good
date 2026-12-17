@@ -3,15 +3,13 @@ import SwiftUI
 struct ASMRMiniPlayerView: View {
     @Environment(CalmCentreStore.self) private var store
     var audio = ASMRAudioService.shared
-    
+
     var body: some View {
         if let soundName = audio.currentSoundName, !store.isASMRPlayerPresented {
-            Button {
-                store.showGlobalASMRPlayer = true
-            } label: {
-                HStack(spacing: 16) {
+            VStack(spacing: 0) {
+                HStack(spacing: 14) {
                     // Artwork
-                    if let imageName = store.activeAsmrSound?.imageUrl {
+                    if let imageName = store.activeAsmrSound?.imageUrl, !imageName.isEmpty {
                         Image(imageName)
                             .resizable()
                             .aspectRatio(contentMode: .fill)
@@ -25,43 +23,76 @@ struct ASMRMiniPlayerView: View {
                             .background(AppTheme.orange.opacity(0.1))
                             .clipShape(RoundedRectangle(cornerRadius: 8))
                     }
-                    
-                    // Title
+
+                    // Title & Status
                     VStack(alignment: .leading, spacing: 2) {
                         Text(soundName)
                             .font(.headline)
                             .foregroundColor(AppTheme.textPrimary)
                             .lineLimit(1)
-                        
+
                         Text(audio.isPlaying ? "Playing ASMR" : "Paused")
                             .font(.caption)
                             .foregroundColor(AppTheme.textSecondary)
                     }
-                    
-                    Spacer()
-                    
-                    // Play / Pause Button
-                    Button {
-                        if audio.isPlaying {
-                            audio.pause()
-                        } else {
-                            audio.resume()
+
+                    Spacer(minLength: 8)
+
+                    // Playback Controls
+                    HStack(spacing: 4) {
+                        Button {
+                            if audio.isPlaying {
+                                audio.pause()
+                            } else {
+                                audio.resume()
+                            }
+                        } label: {
+                            Image(systemName: audio.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.title3)
+                                .foregroundColor(AppTheme.textPrimary)
+                                .frame(width: 36, height: 36)
+                                .contentShape(Rectangle())
                         }
-                    } label: {
-                        Image(systemName: audio.isPlaying ? "pause.fill" : "play.fill")
-                            .font(.title2)
-                            .foregroundColor(AppTheme.textPrimary)
-                            .padding(8)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(audio.isPlaying ? "Pause" : "Play")
+
+                        Button {
+                            audio.playNext()
+                        } label: {
+                            Image(systemName: "forward.fill")
+                                .font(.title3)
+                                .foregroundColor(audio.hasNextSound ? AppTheme.textPrimary : AppTheme.textSecondary.opacity(0.35))
+                                .frame(width: 36, height: 36)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(!audio.hasNextSound)
+                        .accessibilityLabel("Next Sound")
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(.ultraThinMaterial)
-                .cornerRadius(16)
-                .shadow(color: Color.black.opacity(0.1), radius: 8, x: 0, y: 4)
-                .padding(.horizontal, 16)
+
+                // Playback Progress Bar
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Rectangle()
+                            .fill(AppTheme.orange.opacity(0.15))
+                        Rectangle()
+                            .fill(AppTheme.orange)
+                            .frame(width: max(0, geo.size.width * audio.playbackProgress))
+                    }
+                }
+                .frame(height: 2.5)
             }
-            .buttonStyle(.plain) // Prevent the button highlight from ruining the look
+            .background(.ultraThinMaterial)
+            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .shadow(color: Color.black.opacity(0.1), radius: 8, x: 0, y: 4)
+            .padding(.horizontal, 16)
+            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .onTapGesture {
+                store.showGlobalASMRPlayer = true
+            }
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
     }

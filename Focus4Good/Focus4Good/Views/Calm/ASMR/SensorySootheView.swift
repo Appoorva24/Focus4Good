@@ -117,7 +117,7 @@ struct SensorySootheView: View {
                         ForEach(store.favouriteAsmrSounds) { sound in
                             Button {
                                 selectedSound = sound
-                                store.playAsmrSound(sound)
+                                store.playAsmrSound(sound, in: store.favouriteAsmrSounds)
                                 store.showGlobalASMRPlayer = true
                             } label: {
                                 VStack(alignment: .leading, spacing: 8) {
@@ -254,7 +254,7 @@ struct SensorySootheView: View {
     private func soundRow(_ sound: AsmrSound) -> some View {
         Button {
             selectedSound = sound
-            store.playAsmrSound(sound)
+            store.playAsmrSound(sound, in: store.recentAsmrSounds)
             store.showGlobalASMRPlayer = true
         } label: {
             HStack(spacing: 14) {
