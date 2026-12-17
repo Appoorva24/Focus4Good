@@ -58,6 +58,7 @@ private final class SpeechCleanupBox: @unchecked Sendable {
     private var configChangeObserver: NSObjectProtocol?
     private var engine: AVAudioEngine?
     private var task: SFSpeechRecognitionTask?
+    private var hasTap = false
 
     func setObservers(
         interruption: NSObjectProtocol?,
@@ -71,10 +72,11 @@ private final class SpeechCleanupBox: @unchecked Sendable {
         lock.unlock()
     }
 
-    func setPipeline(engine: AVAudioEngine?, task: SFSpeechRecognitionTask?) {
+    func setPipeline(engine: AVAudioEngine?, task: SFSpeechRecognitionTask?, hasTap: Bool = false) {
         lock.lock()
         self.engine = engine
         self.task = task
+        self.hasTap = hasTap
         lock.unlock()
     }
 
@@ -97,15 +99,19 @@ private final class SpeechCleanupBox: @unchecked Sendable {
         lock.lock()
         let currentEngine = engine
         let currentTask = task
+        let hadTap = hasTap
         engine = nil
         task = nil
+        hasTap = false
         lock.unlock()
 
         if let currentEngine {
             if currentEngine.isRunning {
                 currentEngine.stop()
             }
-            currentEngine.inputNode.removeTap(onBus: 0)
+            if hadTap {
+                currentEngine.inputNode.removeTap(onBus: 0)
+            }
         }
         currentTask?.cancel()
     }
@@ -180,6 +186,7 @@ final class SpeechRecognizer: NSObject, SFSpeechRecognizerDelegate {
     private var isStarting = false
     private var isStoppingManually = false
     private var isAudioSessionActive = false
+    private var isTapInstalled = false
     private var hasRetriedWithUSLocale = false
     private var hasRetriedOnDevice = false
     private var committedTranscript = ""
@@ -507,11 +514,9 @@ final class SpeechRecognizer: NSObject, SFSpeechRecognizerDelegate {
 
         let engine = AVAudioEngine()
         audioEngine = engine
-        engine.prepare()
+        isTapInstalled = false
 
         let inputNode = engine.inputNode
-        inputNode.removeTap(onBus: 0)
-
         let outputFormat = inputNode.outputFormat(forBus: 0)
         guard outputFormat.sampleRate > 0, outputFormat.channelCount > 0 else {
             isPermissionError = false
@@ -536,6 +541,8 @@ final class SpeechRecognizer: NSObject, SFSpeechRecognizerDelegate {
                 self.audioLevel = level
             }
         }
+        isTapInstalled = true
+        cleanupBox.setPipeline(engine: engine, task: task, hasTap: true)
 
         installAudioSessionObservers(for: sessionID, engine: engine)
 
@@ -550,7 +557,7 @@ final class SpeechRecognizer: NSObject, SFSpeechRecognizerDelegate {
         }
 
         startTask(with: req, recognizer: recognizer, sessionID: sessionID)
-        cleanupBox.setPipeline(engine: engine, task: task)
+        cleanupBox.setPipeline(engine: engine, task: task, hasTap: true)
         isListening = true
         state = .recording
         errorMessage = nil
@@ -685,7 +692,7 @@ final class SpeechRecognizer: NSObject, SFSpeechRecognizerDelegate {
                 request = nextReq
                 requestBox.set(nextReq)
                 startTask(with: nextReq, recognizer: recognizer, sessionID: sessionID)
-                cleanupBox.setPipeline(engine: engine, task: task)
+                cleanupBox.setPipeline(engine: engine, task: task, hasTap: isTapInstalled)
             } else {
                 finalizeAndReset()
             }
@@ -776,10 +783,13 @@ final class SpeechRecognizer: NSObject, SFSpeechRecognizerDelegate {
             if engine.isRunning {
                 engine.stop()
             }
-            engine.inputNode.removeTap(onBus: 0)
+            if isTapInstalled {
+                engine.inputNode.removeTap(onBus: 0)
+                isTapInstalled = false
+            }
         }
         audioEngine = nil
-        cleanupBox.setPipeline(engine: nil, task: task)
+        cleanupBox.setPipeline(engine: nil, task: task, hasTap: false)
     }
 
     private func deactivateAudioSessionIfNeeded() {
