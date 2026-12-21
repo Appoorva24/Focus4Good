@@ -1,6 +1,8 @@
 import Foundation
 
 struct ASMRData {
+    private static let supabaseStorageBase = "https://lsmiangrepuunvpslmcj.supabase.co/storage/v1/object/public/asmr_audio"
+
     static let playlists: [ASMRPlaylist] = [
         ASMRPlaylist(
             title: "ADHD Focus Mode",
@@ -9,16 +11,16 @@ struct ASMRData {
             coverImageName: "adhd_focus",
             placeholderColorHex: "FF3B30",
             sounds: [
-                AsmrSound(name: "Brown Noise", description: "Deep and consistent", category: "Noise", audioUrl: "", imageUrl: "brown_noise", durationSeconds: 600),
-                AsmrSound(name: "Deep White Noise", description: "Full spectrum", category: "Noise", audioUrl: "", imageUrl: "white_noise", durationSeconds: 600),
-                AsmrSound(name: "Pink Noise", description: "Balanced and soft", category: "Noise", audioUrl: "", imageUrl: "pink_noise", durationSeconds: 600),
-                AsmrSound(name: "Soft Fan Noise", description: "Steady breeze", category: "Ambient", audioUrl: "", imageUrl: "soft_fan", durationSeconds: 600),
-                AsmrSound(name: "Airplane Cabin Hum", description: "In-flight ambience", category: "Ambient", audioUrl: "", imageUrl: "airplane_noise", durationSeconds: 600),
-                AsmrSound(name: "Coffee Shop Ambience", description: "Gentle chatter", category: "Ambient", audioUrl: "", imageUrl: "coffeeshop_asmr", durationSeconds: 600),
-                AsmrSound(name: "Library Ambience", description: "Quiet and studious", category: "Ambient", audioUrl: "", imageUrl: "library_ambience", durationSeconds: 600),
-                AsmrSound(name: "Gentle Keyboard Typing", description: "Mechanical clicks", category: "Ambient", audioUrl: "", imageUrl: "keyboard_typing", durationSeconds: 600),
-                AsmrSound(name: "Soft Rain", description: "Cozy focus", category: "Mix", audioUrl: "", imageUrl: "soft rain", durationSeconds: 600),
-                AsmrSound(name: "Distant Train Ambience", description: "Rhythmic movement", category: "Ambient", audioUrl: "", imageUrl: "distant_rain", durationSeconds: 600)
+                AsmrSound(name: "Brown Noise", description: "Deep and consistent", category: "Noise", audioUrl: ASMRData.supabaseStorageBase + "/adhd_focus_mode/brown_noise.mp3", imageUrl: "brown_noise", durationSeconds: 600),
+                AsmrSound(name: "Deep White Noise", description: "Full spectrum", category: "Noise", audioUrl: ASMRData.supabaseStorageBase + "/adhd_focus_mode/deep_white_noise.mp3", imageUrl: "white_noise", durationSeconds: 600),
+                AsmrSound(name: "Pink Noise", description: "Balanced and soft", category: "Noise", audioUrl: ASMRData.supabaseStorageBase + "/adhd_focus_mode/pink_noise.mp3", imageUrl: "pink_noise", durationSeconds: 600),
+                AsmrSound(name: "Soft Fan Noise", description: "Steady breeze", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/adhd_focus_mode/soft_fan_noise.mp3", imageUrl: "soft_fan", durationSeconds: 600),
+                AsmrSound(name: "Airplane Cabin Hum", description: "In-flight ambience", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/adhd_focus_mode/airplane_cabin_hum.mp3", imageUrl: "airplane_noise", durationSeconds: 600),
+                AsmrSound(name: "Coffee Shop Ambience", description: "Gentle chatter", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/adhd_focus_mode/coffee_shop_ambience.mp3", imageUrl: "coffeeshop_asmr", durationSeconds: 600),
+                AsmrSound(name: "Library Ambience", description: "Quiet and studious", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/adhd_focus_mode/library_ambience.mp3", imageUrl: "library_ambience", durationSeconds: 600),
+                AsmrSound(name: "Gentle Keyboard Typing", description: "Mechanical clicks", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/adhd_focus_mode/gentle_keyboard_typing.mp3", imageUrl: "keyboard_typing", durationSeconds: 600),
+                AsmrSound(name: "Soft Rain", description: "Cozy focus", category: "Mix", audioUrl: ASMRData.supabaseStorageBase + "/adhd_focus_mode/soft_rain.mp3", imageUrl: "soft rain", durationSeconds: 600),
+                AsmrSound(name: "Distant Train Ambience", description: "Rhythmic movement", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/adhd_focus_mode/distant_train_ambience.mp3", imageUrl: "distant_rain", durationSeconds: 600)
             ]
         ),
         ASMRPlaylist(
@@ -28,16 +30,16 @@ struct ASMRData {
             coverImageName: "stress",
             placeholderColorHex: "34C759",
             sounds: [
-                AsmrSound(name: "Gentle Rain", description: "Light drizzle", category: "Nature", audioUrl: "", imageUrl: "gentle_rain", durationSeconds: 600),
-                AsmrSound(name: "Ocean Waves", description: "Rhythmic waves", category: "Nature", audioUrl: "", imageUrl: "ocean_waves", durationSeconds: 600),
-                AsmrSound(name: "Forest Birds", description: "Morning chorus", category: "Nature", audioUrl: "", imageUrl: "forest_birds", durationSeconds: 600),
-                AsmrSound(name: "Mountain Stream", description: "Flowing water", category: "Nature", audioUrl: "", imageUrl: "mountain_stream", durationSeconds: 600),
-                AsmrSound(name: "Wind Through Trees", description: "Soft rustling", category: "Nature", audioUrl: "", imageUrl: "wind_through_trees", durationSeconds: 600),
-                AsmrSound(name: "Fireplace Crackling", description: "Warm and cozy", category: "Nature", audioUrl: "", imageUrl: "fireplace_crackling", durationSeconds: 600),
-                AsmrSound(name: "Waterfall", description: "Continuous rush", category: "Nature", audioUrl: "", imageUrl: "waterfall", durationSeconds: 600),
-                AsmrSound(name: "Light Thunderstorm", description: "Distant rumbles", category: "Nature", audioUrl: "", imageUrl: "light_thunderstorm", durationSeconds: 600),
-                AsmrSound(name: "Bamboo Wind Chimes", description: "Gentle tones", category: "Ambient", audioUrl: "", imageUrl: "bamboo_wind_chimes", durationSeconds: 600),
-                AsmrSound(name: "Soft River Flow", description: "Tranquil stream", category: "Nature", audioUrl: "", imageUrl: "soft_river_flow", durationSeconds: 600)
+                AsmrSound(name: "Gentle Rain", description: "Light drizzle", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/calm_overstimulated_mind/gentle_rain.mp3", imageUrl: "gentle_rain", durationSeconds: 600),
+                AsmrSound(name: "Ocean Waves", description: "Rhythmic waves", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/calm_overstimulated_mind/ocean_waves.mp3", imageUrl: "ocean_waves", durationSeconds: 600),
+                AsmrSound(name: "Forest Birds", description: "Morning chorus", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/calm_overstimulated_mind/forest_birds.mp3", imageUrl: "forest_birds", durationSeconds: 600),
+                AsmrSound(name: "Mountain Stream", description: "Flowing water", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/calm_overstimulated_mind/mountain_stream.mp3", imageUrl: "mountain_stream", durationSeconds: 600),
+                AsmrSound(name: "Wind Through Trees", description: "Soft rustling", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/calm_overstimulated_mind/wind_through_trees.mp3", imageUrl: "wind_through_trees", durationSeconds: 600),
+                AsmrSound(name: "Fireplace Crackling", description: "Warm and cozy", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/calm_overstimulated_mind/fireplace_crackling.mp3", imageUrl: "fireplace_crackling", durationSeconds: 600),
+                AsmrSound(name: "Waterfall", description: "Continuous rush", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/calm_overstimulated_mind/waterfall.mp3", imageUrl: "waterfall", durationSeconds: 600),
+                AsmrSound(name: "Light Thunderstorm", description: "Distant rumbles", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/calm_overstimulated_mind/light_thunderstorm.mp3", imageUrl: "light_thunderstorm", durationSeconds: 600),
+                AsmrSound(name: "Bamboo Wind Chimes", description: "Gentle tones", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/calm_overstimulated_mind/bamboo_wind_chimes.mp3", imageUrl: "bamboo_wind_chimes", durationSeconds: 600),
+                AsmrSound(name: "Soft River Flow", description: "Tranquil stream", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/calm_overstimulated_mind/soft_river_flow.mp3", imageUrl: "soft_river_flow", durationSeconds: 600)
             ]
         ),
         ASMRPlaylist(

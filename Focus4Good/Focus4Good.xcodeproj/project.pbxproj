@@ -34,18 +34,10 @@
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		5D3E20F52F9BBD9D00936CFF /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
 		5D62256E2F6C8B5A00F7DAD1 = {
 			isa = PBXGroup;
 			children = (
 				5D6225792F6C8B5A00F7DAD1 /* Focus4Good */,
-				5D3E20F52F9BBD9D00936CFF /* Frameworks */,
 				5D6225782F6C8B5A00F7DAD1 /* Products */,
 			);
 			sourceTree = "<group>";

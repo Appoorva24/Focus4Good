@@ -29,6 +29,18 @@ final class ASMRAudioService: NSObject, AVAudioPlayerDelegate {
     private var progressTimer: Timer?
     private var currentVolume: Float = 0.5
 
+    // Remote (Supabase Storage) streaming playback. A single AVPlayer is reused and
+    // recently used AVPlayerItems are cached so replaying a sound avoids re-fetching it.
+    private let streamingPlayer = AVPlayer()
+    private var streamingItemCache: [(url: String, item: AVPlayerItem)] = []
+    private var streamingStatusObservation: NSKeyValueObservation?
+    private var streamingTimeObserver: Any?
+    private var streamingEndObserver: NSObjectProtocol?
+    private var streamingLoadToken: UUID?
+
+    private(set) var isLoading = false
+    private(set) var loadError: String?
+
     private(set) var isPlaying = false
     private(set) var currentSoundName: String?
     private(set) var currentSound: AsmrSound?
@@ -51,16 +63,20 @@ final class ASMRAudioService: NSObject, AVAudioPlayerDelegate {
         super.init()
     }
 
+    private var hasLoadedPlayer: Bool {
+        audioPlayer != nil || (streamingPlayer.currentItem != nil && loadError == nil)
+    }
+
     // Whether the given sound is already loaded (playing or paused).
     func isLoaded(soundName: String) -> Bool {
-        currentSoundName == soundName && audioPlayer != nil
+        currentSoundName == soundName && hasLoadedPlayer
     }
 
     func isLoaded(sound: AsmrSound) -> Bool {
         if let currentSound {
-            return currentSound.id == sound.id && audioPlayer != nil
+            return currentSound.id == sound.id && hasLoadedPlayer
         }
-        return currentSoundName == sound.name && audioPlayer != nil
+        return currentSoundName == sound.name && hasLoadedPlayer
     }
 
     func play(sound: AsmrSound, in queue: [AsmrSound]) {
@@ -94,17 +110,31 @@ final class ASMRAudioService: NSObject, AVAudioPlayerDelegate {
 
     private func startPlayback(for sound: AsmrSound) {
         stopProgressTimer()
-        if let existingPlayer = audioPlayer {
-            existingPlayer.delegate = nil
-            existingPlayer.stop()
-            audioPlayer = nil
-        }
+        tearDownPlayers()
 
         // Configure audio session
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try? session.setActive(true)
 
+        isLoading = false
+        loadError = nil
+
+        if let remoteURL = remoteURL(for: sound) {
+            startStreamingPlayback(for: sound, url: remoteURL)
+        } else {
+            startLocalPlayback(for: sound, session: session)
+        }
+    }
+
+    private func remoteURL(for sound: AsmrSound) -> URL? {
+        guard !sound.audioUrl.isEmpty,
+              let url = URL(string: sound.audioUrl),
+              url.scheme == "https" else { return nil }
+        return url
+    }
+
+    private func startLocalPlayback(for sound: AsmrSound, session: AVAudioSession) {
         // Look up the file name using the dynamic matcher
         let fileName = getFileName(for: sound.name)
 
@@ -142,6 +172,122 @@ final class ASMRAudioService: NSObject, AVAudioPlayerDelegate {
         }
     }
 
+    private func tearDownPlayers() {
+        streamingLoadToken = nil
+        streamingStatusObservation = nil
+        if let streamingTimeObserver {
+            streamingPlayer.removeTimeObserver(streamingTimeObserver)
+            self.streamingTimeObserver = nil
+        }
+        if let streamingEndObserver {
+            NotificationCenter.default.removeObserver(streamingEndObserver)
+            self.streamingEndObserver = nil
+        }
+        streamingPlayer.pause()
+        streamingPlayer.replaceCurrentItem(with: nil)
+
+        audioPlayer?.delegate = nil
+        audioPlayer?.stop()
+        audioPlayer = nil
+    }
+
+    private func startStreamingPlayback(for sound: AsmrSound, url: URL) {
+        let token = UUID()
+        streamingLoadToken = token
+        currentSound = sound
+        currentSoundName = sound.name
+        isPlaying = false
+        isLoading = true
+        loadError = nil
+        duration = 0
+        currentTime = 0
+
+        let item: AVPlayerItem
+        let isReusingItem: Bool
+        if let cachedIndex = streamingItemCache.firstIndex(where: { $0.url == url.absoluteString }) {
+            let cached = streamingItemCache.remove(at: cachedIndex)
+            streamingItemCache.append(cached)
+            item = cached.item
+            isReusingItem = true
+        } else {
+            item = AVPlayerItem(url: url)
+            streamingItemCache.append((url.absoluteString, item))
+            if streamingItemCache.count > 3 {
+                streamingItemCache.removeFirst()
+            }
+            isReusingItem = false
+        }
+
+        streamingPlayer.replaceCurrentItem(with: item)
+        streamingPlayer.volume = currentVolume
+        if isReusingItem {
+            streamingPlayer.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero)
+        }
+
+        streamingStatusObservation = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.streamingLoadToken == token else { return }
+                switch item.status {
+                case .readyToPlay:
+                    let seconds = CMTimeGetSeconds(item.duration)
+                    if seconds.isFinite && seconds > 0 {
+                        self.duration = seconds
+                    }
+                    self.isLoading = false
+                    self.loadError = nil
+                    self.streamingPlayer.play()
+                    self.isPlaying = true
+                    self.installStreamingTimeObserver()
+                case .failed:
+                    self.isLoading = false
+                    self.isPlaying = false
+                    self.loadError = item.error?.localizedDescription ?? "Unable to load audio"
+                    self.streamingItemCache.removeAll { $0.item === item }
+                    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                case .unknown:
+                    break
+                @unknown default:
+                    break
+                }
+            }
+        }
+
+        streamingEndObserver = NotificationCenter.default.addObserver(
+            forName: .AVPlayerItemDidPlayToEndTime,
+            object: item,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.streamingLoadToken == token else { return }
+                self.currentTime = 0
+                if !self.playNext() {
+                    self.isPlaying = false
+                    self.streamingPlayer.pause()
+                    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+                }
+            }
+        }
+
+        streamingPlayer.play()
+    }
+
+    private func installStreamingTimeObserver() {
+        guard streamingTimeObserver == nil else { return }
+        streamingTimeObserver = streamingPlayer.addPeriodicTimeObserver(
+            forInterval: CMTime(value: 1, timescale: 4),
+            queue: .main
+        ) { [weak self] time in
+            Task { @MainActor [weak self] in
+                guard let self, let item = self.streamingPlayer.currentItem else { return }
+                self.currentTime = CMTimeGetSeconds(time)
+                let seconds = CMTimeGetSeconds(item.duration)
+                if seconds.isFinite && seconds > 0 {
+                    self.duration = seconds
+                }
+            }
+        }
+    }
+
     @discardableResult
     func playNext() -> Bool {
         guard let idx = currentIndex, idx + 1 < playlist.count else {
@@ -156,27 +302,39 @@ final class ASMRAudioService: NSObject, AVAudioPlayerDelegate {
     }
 
     func pause() {
-        audioPlayer?.pause()
+        if streamingPlayer.currentItem != nil {
+            streamingPlayer.pause()
+            currentTime = CMTimeGetSeconds(streamingPlayer.currentTime())
+        } else {
+            audioPlayer?.pause()
+            currentTime = audioPlayer?.currentTime ?? currentTime
+        }
         isPlaying = false
-        currentTime = audioPlayer?.currentTime ?? currentTime
         stopProgressTimer()
     }
 
     func resume() {
-        guard let player = audioPlayer else { return }
+        guard loadError == nil else { return }
+        let isStreaming = streamingPlayer.currentItem != nil
+        guard isStreaming || audioPlayer != nil else { return }
+
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try? session.setActive(true)
-        player.play()
+
+        if isStreaming {
+            streamingPlayer.play()
+            installStreamingTimeObserver()
+        } else {
+            audioPlayer?.play()
+            startProgressTimer()
+        }
         isPlaying = true
-        startProgressTimer()
     }
 
     func stop() {
         stopProgressTimer()
-        audioPlayer?.delegate = nil
-        audioPlayer?.stop()
-        audioPlayer = nil
+        tearDownPlayers()
         currentSound = nil
         currentSoundName = nil
         playlist = []
@@ -184,20 +342,33 @@ final class ASMRAudioService: NSObject, AVAudioPlayerDelegate {
         duration = 0
         currentTime = 0
         isPlaying = false
+        isLoading = false
+        loadError = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     // Seek to a specific time in seconds.
     func seek(to time: TimeInterval) {
-        guard let player = audioPlayer else { return }
-        let clampedTime = max(0, min(time, player.duration))
-        player.currentTime = clampedTime
-        currentTime = clampedTime
+        if streamingPlayer.currentItem != nil {
+            let clampedTime = max(0, min(time, duration > 0 ? duration : time))
+            streamingPlayer.seek(
+                to: CMTime(seconds: clampedTime, preferredTimescale: 600),
+                toleranceBefore: .zero,
+                toleranceAfter: .zero
+            )
+            currentTime = clampedTime
+        } else {
+            guard let player = audioPlayer else { return }
+            let clampedTime = max(0, min(time, player.duration))
+            player.currentTime = clampedTime
+            currentTime = clampedTime
+        }
     }
 
     func setVolume(_ volume: Float) {
         currentVolume = volume
         audioPlayer?.volume = volume
+        streamingPlayer.volume = volume
     }
 
     // MARK: - Progress Timer
