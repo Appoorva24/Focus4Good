@@ -55,6 +55,7 @@ struct CalmCentreView: View {
                     Spacer(minLength: 4)
 
                     dailyTipRow
+                        .offset(y: -24)
                 }
                 .padding(.horizontal)
                 .padding(.top, topPad)

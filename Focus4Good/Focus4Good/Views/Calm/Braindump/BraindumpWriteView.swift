@@ -105,6 +105,11 @@ struct BraindumpWriteView: View {
             // When mic goes active, animate the pulse indicator
             isPulsing = listening
         }
+        .onChange(of: speechRecognizer.state) { _, newState in
+            if newState == .idle {
+                isAcceptingTranscript = false
+            }
+        }
         .onDisappear {
             isAcceptingTranscript = false
             isCanvasActive = false

@@ -470,6 +470,8 @@ final class SpeechRecognizer: NSObject, SFSpeechRecognizerDelegate {
             state = .unavailable
             if selectedLanguage == .hindi {
                 errorMessage = "Hindi speech recognition is not supported on this device. Switch to English or enable Hindi Dictation in Settings."
+            } else if Self.isSimulator {
+                errorMessage = "Speech recognition isn't supported in this Simulator runtime. Try another iOS runtime or test on a physical iPhone."
             } else {
                 errorMessage = "Selected speech language is not supported on this device."
             }
@@ -483,6 +485,8 @@ final class SpeechRecognizer: NSObject, SFSpeechRecognizerDelegate {
             state = .unavailable
             if selectedLanguage == .hindi {
                 errorMessage = "Hindi speech recognition is currently unavailable. Check your internet connection or Dictation settings, or switch to English."
+            } else if Self.isSimulator {
+                errorMessage = "Speech recognition isn't available in this Simulator runtime. Try another iOS runtime or test on a physical iPhone."
             } else {
                 errorMessage = "Speech recognizer is currently unavailable. Please enable Dictation in Settings or check your connection."
             }
