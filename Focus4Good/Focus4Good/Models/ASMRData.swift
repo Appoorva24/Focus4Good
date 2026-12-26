@@ -49,16 +49,16 @@ struct ASMRData {
             coverImageName: "anxiety",
             placeholderColorHex: "007AFF",
             sounds: [
-                AsmrSound(name: "Slow Ocean Waves", description: "Calm and steady", category: "Nature", audioUrl: "", imageUrl: "slow_ocean_waves", durationSeconds: 600),
-                AsmrSound(name: "Soft Rain on Window", description: "Gentle pitter-patter", category: "Nature", audioUrl: "", imageUrl: "soft_rain_on_window", durationSeconds: 600),
-                AsmrSound(name: "Deep Brown Noise", description: "Grounding and deep", category: "Noise", audioUrl: "", imageUrl: "deep_brown_noise", durationSeconds: 600),
-                AsmrSound(name: "Gentle Breathing Sound", description: "Inhale and exhale", category: "Ambient", audioUrl: "", imageUrl: "gentle_breathing_sound", durationSeconds: 600),
-                AsmrSound(name: "Singing Bowls", description: "Resonant tones", category: "Ambient", audioUrl: "", imageUrl: "singing_bowls", durationSeconds: 600),
-                AsmrSound(name: "Calm Wind", description: "Soft breeze", category: "Nature", audioUrl: "", imageUrl: "calm_wind", durationSeconds: 600),
-                AsmrSound(name: "Heartbeat Rhythm", description: "Steady and reassuring", category: "Ambient", audioUrl: "", imageUrl: "heartbeat_rhythm", durationSeconds: 600),
-                AsmrSound(name: "Soft Ambient Pads", description: "Ethereal synths", category: "Ambient", audioUrl: "", imageUrl: "soft_ambient_pads", durationSeconds: 600),
-                AsmrSound(name: "Crackling Campfire", description: "Warm embers", category: "Nature", audioUrl: "", imageUrl: "ChatGPT Image Jul 5, 2026 at 11_03_37 PM", durationSeconds: 600),
-                AsmrSound(name: "Night Nature Sounds", description: "Crickets and owls", category: "Nature", audioUrl: "", imageUrl: "night_nature_sounds", durationSeconds: 600)
+                AsmrSound(name: "Slow Ocean Waves", description: "Calm and steady", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/anxiety_emotional_regulation/slow_ocean_waves.mp3", imageUrl: "slow_ocean_waves", durationSeconds: 600),
+                AsmrSound(name: "Soft Rain on Window", description: "Gentle pitter-patter", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/anxiety_emotional_regulation/soft_rain_on_window.mp3", imageUrl: "soft_rain_on_window", durationSeconds: 600),
+                AsmrSound(name: "Deep Brown Noise", description: "Grounding and deep", category: "Noise", audioUrl: ASMRData.supabaseStorageBase + "/anxiety_emotional_regulation/deep_brown_noise.mp3", imageUrl: "deep_brown_noise", durationSeconds: 600),
+                AsmrSound(name: "Gentle Breathing Sound", description: "Inhale and exhale", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/anxiety_emotional_regulation/gentle_breathing_sound.mp3", imageUrl: "gentle_breathing_sound", durationSeconds: 600),
+                AsmrSound(name: "Singing Bowls", description: "Resonant tones", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/anxiety_emotional_regulation/singing_bowls.mp3", imageUrl: "singing_bowls", durationSeconds: 600),
+                AsmrSound(name: "Calm Wind", description: "Soft breeze", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/anxiety_emotional_regulation/calm_wind.mp3", imageUrl: "calm_wind", durationSeconds: 600),
+                AsmrSound(name: "Heartbeat Rhythm", description: "Steady and reassuring", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/anxiety_emotional_regulation/heartbeat_rhythm.mp3", imageUrl: "heartbeat_rhythm", durationSeconds: 600),
+                AsmrSound(name: "Soft Ambient Pads", description: "Ethereal synths", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/anxiety_emotional_regulation/soft_ambient_pads.mp3", imageUrl: "soft_ambient_pads", durationSeconds: 600),
+                AsmrSound(name: "Crackling Campfire", description: "Warm embers", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/anxiety_emotional_regulation/crackling_campfire.mp3", imageUrl: "ChatGPT Image Jul 5, 2026 at 11_03_37 PM", durationSeconds: 600),
+                AsmrSound(name: "Night Nature Sounds", description: "Crickets and owls", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/anxiety_emotional_regulation/night_nature_sounds.mp3", imageUrl: "night_nature_sounds", durationSeconds: 600)
             ]
         ),
         ASMRPlaylist(
@@ -68,16 +68,16 @@ struct ASMRData {
             coverImageName: "sleep",
             placeholderColorHex: "5856D6",
             sounds: [
-                AsmrSound(name: "Brown Noise for Sleep", description: "Deep masking", category: "Noise", audioUrl: "", imageUrl: "brown_noise_for_sleep", durationSeconds: 600),
-                AsmrSound(name: "Pink Noise", description: "Gentle masking", category: "Noise", audioUrl: "", imageUrl: "pink_noise_for_sleep", durationSeconds: 600, uniqueKey: "Pink Noise Sleep"),
-                AsmrSound(name: "Heavy Rain", description: "Continuous downpour", category: "Nature", audioUrl: "", imageUrl: "heavy_rain", durationSeconds: 600),
-                AsmrSound(name: "Fan Noise", description: "Steady mechanical hum", category: "Ambient", audioUrl: "", imageUrl: "fan_noise", durationSeconds: 600),
-                AsmrSound(name: "Ocean at Night", description: "Dark and rhythmic", category: "Nature", audioUrl: "", imageUrl: "ocean_at_night", durationSeconds: 600),
-                AsmrSound(name: "Crickets at Night", description: "Summer evening", category: "Nature", audioUrl: "", imageUrl: "cricket_at_night", durationSeconds: 600),
-                AsmrSound(name: "Soft Wind", description: "Gentle midnight breeze", category: "Nature", audioUrl: "", imageUrl: "soft_wind", durationSeconds: 600),
-                AsmrSound(name: "Rain on Tent", description: "Cozy camping", category: "Nature", audioUrl: "", imageUrl: "rain_on_tent", durationSeconds: 600),
-                AsmrSound(name: "Fireplace at Night", description: "Subtle crackles", category: "Nature", audioUrl: "", imageUrl: "fireplace_at_night", durationSeconds: 600),
-                AsmrSound(name: "Air Conditioner Hum", description: "Cool and steady", category: "Ambient", audioUrl: "", imageUrl: "air_conditioner_hum", durationSeconds: 600)
+                AsmrSound(name: "Brown Noise for Sleep", description: "Deep masking", category: "Noise", audioUrl: ASMRData.supabaseStorageBase + "/adhd_sleep_support/brown_noise_for_sleep.mp3", imageUrl: "brown_noise_for_sleep", durationSeconds: 600),
+                AsmrSound(name: "Pink Noise", description: "Gentle masking", category: "Noise", audioUrl: ASMRData.supabaseStorageBase + "/adhd_sleep_support/pink_noise.mp3", imageUrl: "pink_noise_for_sleep", durationSeconds: 600, uniqueKey: "Pink Noise Sleep"),
+                AsmrSound(name: "Heavy Rain", description: "Continuous downpour", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/adhd_sleep_support/heavy_rain.mp3", imageUrl: "heavy_rain", durationSeconds: 600),
+                AsmrSound(name: "Fan Noise", description: "Steady mechanical hum", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/adhd_sleep_support/fan_noise.mp3", imageUrl: "fan_noise", durationSeconds: 600),
+                AsmrSound(name: "Ocean at Night", description: "Dark and rhythmic", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/adhd_sleep_support/ocean_at_night.mp3", imageUrl: "ocean_at_night", durationSeconds: 600),
+                AsmrSound(name: "Crickets at Night", description: "Summer evening", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/adhd_sleep_support/crickets_at_night.mp3", imageUrl: "cricket_at_night", durationSeconds: 600),
+                AsmrSound(name: "Soft Wind", description: "Gentle midnight breeze", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/adhd_sleep_support/soft_wind.mp3", imageUrl: "soft_wind", durationSeconds: 600),
+                AsmrSound(name: "Rain on Tent", description: "Cozy camping", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/adhd_sleep_support/rain_on_tent.mp3", imageUrl: "rain_on_tent", durationSeconds: 600),
+                AsmrSound(name: "Fireplace at Night", description: "Subtle crackles", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/adhd_sleep_support/fireplace_at_night.mp3", imageUrl: "fireplace_at_night", durationSeconds: 600),
+                AsmrSound(name: "Air Conditioner Hum", description: "Cool and steady", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/adhd_sleep_support/air_conditioner_hum.mp3", imageUrl: "air_conditioner_hum", durationSeconds: 600)
             ]
         ),
         ASMRPlaylist(
@@ -87,16 +87,16 @@ struct ASMRData {
             coverImageName: "flow",
             placeholderColorHex: "FF9500",
             sounds: [
-                AsmrSound(name: "Café + Rain Mix", description: "Perfect balance", category: "Mix", audioUrl: "", imageUrl: "cafe_rainmix", durationSeconds: 600),
-                AsmrSound(name: "Forest Stream + Birds", description: "Lively nature", category: "Nature", audioUrl: "", imageUrl: "forest_stream", durationSeconds: 600),
-                AsmrSound(name: "Soft Mechanical Hum", description: "Machine room", category: "Ambient", audioUrl: "", imageUrl: "soft_mechanical_hum", durationSeconds: 600),
-                AsmrSound(name: "Train Journey", description: "Rhythmic tracks", category: "Ambient", audioUrl: "", imageUrl: "train_journey", durationSeconds: 600),
-                AsmrSound(name: "Brown Noise + Keyboard", description: "Working ambience", category: "Mix", audioUrl: "", imageUrl: "brownnoise+keyboard", durationSeconds: 600),
-                AsmrSound(name: "Cozy Study Room Ambience", description: "Pages turning", category: "Ambient", audioUrl: "", imageUrl: "cozy_room", durationSeconds: 600),
-                AsmrSound(name: "Rain + Thunder (Light)", description: "Dynamic weather", category: "Nature", audioUrl: "", imageUrl: "rain+thunder", durationSeconds: 600),
-                AsmrSound(name: "Gentle Vinyl Crackle", description: "Vintage warmth", category: "Ambient", audioUrl: "", imageUrl: "vinyl_crackle", durationSeconds: 600),
-                AsmrSound(name: "Spacecraft Cabin Ambience", description: "Sci-fi focus", category: "Ambient", audioUrl: "", imageUrl: "spacecraft", durationSeconds: 600),
-                AsmrSound(name: "Cozy Cabin Fireplace", description: "Wood crackling", category: "Nature", audioUrl: "", imageUrl: "cabin_fireplace", durationSeconds: 600)
+                AsmrSound(name: "Café + Rain Mix", description: "Perfect balance", category: "Mix", audioUrl: ASMRData.supabaseStorageBase + "/dopamine_flow_sessions/cafe_rain_mix.mp3", imageUrl: "cafe_rainmix", durationSeconds: 600),
+                AsmrSound(name: "Forest Stream + Birds", description: "Lively nature", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/dopamine_flow_sessions/forest_stream_birds.mp3", imageUrl: "forest_stream", durationSeconds: 600),
+                AsmrSound(name: "Soft Mechanical Hum", description: "Machine room", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/dopamine_flow_sessions/soft_mechanical_hum.mp3", imageUrl: "soft_mechanical_hum", durationSeconds: 600),
+                AsmrSound(name: "Train Journey", description: "Rhythmic tracks", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/dopamine_flow_sessions/train_journey.mp3", imageUrl: "train_journey", durationSeconds: 600),
+                AsmrSound(name: "Brown Noise + Keyboard", description: "Working ambience", category: "Mix", audioUrl: ASMRData.supabaseStorageBase + "/dopamine_flow_sessions/brown_noise_keyboard.mp3", imageUrl: "brownnoise+keyboard", durationSeconds: 600),
+                AsmrSound(name: "Cozy Study Room Ambience", description: "Pages turning", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/dopamine_flow_sessions/cozy_study_room_ambience.mp3", imageUrl: "cozy_room", durationSeconds: 600),
+                AsmrSound(name: "Rain + Thunder (Light)", description: "Dynamic weather", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/dopamine_flow_sessions/rain_thunder_light.mp3", imageUrl: "rain+thunder", durationSeconds: 600),
+                AsmrSound(name: "Gentle Vinyl Crackle", description: "Vintage warmth", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/dopamine_flow_sessions/gentle_vinyl_crackle.mp3", imageUrl: "vinyl_crackle", durationSeconds: 600),
+                AsmrSound(name: "Spacecraft Cabin Ambience", description: "Sci-fi focus", category: "Ambient", audioUrl: ASMRData.supabaseStorageBase + "/dopamine_flow_sessions/spacecraft_cabin_ambience.mp3", imageUrl: "spacecraft", durationSeconds: 600),
+                AsmrSound(name: "Cozy Cabin Fireplace", description: "Wood crackling", category: "Nature", audioUrl: ASMRData.supabaseStorageBase + "/dopamine_flow_sessions/cozy_cabin_fireplace.mp3", imageUrl: "cabin_fireplace", durationSeconds: 600)
             ]
         )
     ]
