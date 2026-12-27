@@ -24,23 +24,36 @@ final class AuthManager: ObservableObject {
     }
 
     func handleApple(_ result: Result<ASAuthorization, Error>) async {
+        errorMessage = nil
         switch result {
         case .failure(let error):
             if (error as? ASAuthorizationError)?.code == .canceled { return }
-            errorMessage = error.localizedDescription
+            errorMessage = UserStore.shared.mapFriendlyError(error)
         case .success(let auth):
             guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
                   let tokenData = credential.identityToken,
                   let idToken = String(data: tokenData, encoding: .utf8),
-                  let nonce = currentNonce else { return }
+                  let nonce = currentNonce else {
+                errorMessage = "Could not retrieve Apple Sign-In credentials. Please try again."
+                return
+            }
             isLoading = true
-            defer { isLoading = false }
+            defer {
+                isLoading = false
+                currentNonce = nil
+            }
             do {
-                try await SupabaseManager.shared.client.auth.signInWithIdToken(
+                let session = try await SupabaseManager.shared.client.auth.signInWithIdToken(
                     credentials: .init(provider: .apple, idToken: idToken, nonce: nonce)
                 )
+                let formatter = PersonNameComponentsFormatter()
+                let fullName = credential.fullName.map { formatter.string(from: $0) }
+                await UserStore.shared.completeExternalSignIn(
+                    userId: session.user.id,
+                    fullName: fullName
+                )
             } catch {
-                errorMessage = error.localizedDescription
+                errorMessage = UserStore.shared.mapFriendlyError(error)
             }
         }
     }

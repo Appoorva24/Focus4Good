@@ -66,9 +66,9 @@ struct Focus4GoodApp: App {
             .environment(calmCentreStore)
             .environment(communityStore)
             .onChange(of: userStore.isAuthenticated) { _, isAuth in
-                if isAuth {
+                if isAuth && !userStore.isAwaitingEmailVerification {
                     appState = .app
-                } else if appState == .app {
+                } else if !isAuth && appState == .app {
                     appState = .auth
                 }
             }
@@ -76,17 +76,28 @@ struct Focus4GoodApp: App {
                 for await (event, session) in SupabaseManager.shared.client.auth.authStateChanges {
                     if [.initialSession, .signedIn, .signedOut].contains(event) {
                         if let session {
+                            if userStore.isAwaitingEmailVerification {
+                                // Hold inside Auth flow until user taps "Continue to Focus4Good"
+                                continue
+                            }
                             if userStore.currentUser?.id != session.user.id {
                                 await userStore.restoreSession()
-                            } else {
+                            } else if !userStore.isAwaitingEmailVerification {
                                 userStore.isAuthenticated = true
                             }
-                            if appState == .auth {
+                            if appState == .auth && userStore.isAuthenticated && !userStore.isAwaitingEmailVerification {
                                 appState = .app
                             }
                         } else if event == .signedOut {
                             userStore.currentUser = nil
                             userStore.isAuthenticated = false
+                            userStore.isAwaitingEmailVerification = false
+                            userStore.pendingVerificationEmail = ""
+                            taskStore.clearData()
+                            progressStore.clearData()
+                            communityStore.clearData()
+                            calmCentreStore.clearData()
+                            volunteerStore.clearData()
                             if appState == .app {
                                 appState = .auth
                             }

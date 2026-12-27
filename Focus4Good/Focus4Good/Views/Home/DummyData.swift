@@ -58,9 +58,9 @@ struct DummyData {
 
 
     static let onboardingPages: [(title: String, subtitle: String, imageName: String)] = [
-        ("Struggling with ADHD?", "Easily distracted? Overwhelmed by simple tasks?\nDon't worry. We got you!", "o1"),
-        ("Plan Your Day", "Easily create tasks and manage your daily schedule with smart pomodoro sessions", "o2"),
-        ("Master Hyperactivity", "Access smart sensory tools, guided meditation and relaxation tools to help with your hyperactivity", "o4"),
-        ("You Are Not Alone", "Connect with people who suffer from ADHD, and find your safe space", "o5")
+        ("Struggling with ADHD?", "When your mind feels like it's doing a hundred things at once, let's take it one small step at a time.", "o1"),
+        ("Make Your Day Feel Manageable", "Plan tasks, build focus with Pomodoro, and find your next step with Rescue Me.", "o2"),
+        ("Find Your Calm", "Reset with breathing, relaxation and ASMR tools.", "o4"),
+        ("See How Far You've Come", "Celebrate every small win. Track your weekly and monthly progress, completed tasks, focus time and growing streaks.", "onboarding_progress")
     ]
 }

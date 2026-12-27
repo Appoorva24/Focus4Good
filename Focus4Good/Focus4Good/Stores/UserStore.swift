@@ -12,6 +12,8 @@ class UserStore {
     var currentUser: User?
     var userSettings: UserSettings?
     var isAuthenticated = false
+    var isAwaitingEmailVerification = false
+    var pendingVerificationEmail = ""
     var isLoading = false
     var errorMessage: String?
     var showNewUserBonusPopup = false
@@ -33,11 +35,33 @@ class UserStore {
         }
     }
 
+    private func isSessionEmailConfirmed(_ session: Session) -> Bool {
+        if session.user.emailConfirmedAt != nil {
+            return true
+        }
+        // External OAuth providers (e.g. Apple/Google) do not require email OTP confirmation
+        if let provider = session.user.appMetadata["provider"]?.stringValue,
+           provider != "email" {
+            return true
+        }
+        return false
+    }
+
     func restoreSession() async {
         do {
             let session = try await client.auth.session
+            if !isSessionEmailConfirmed(session) {
+                self.currentUser = nil
+                self.isAuthenticated = false
+                self.pendingVerificationEmail = session.user.email ?? ""
+                self.isAwaitingEmailVerification = true
+                self.isSessionReady = true
+                return
+            }
             let userId = session.user.id
             await fetchCurrentUser(userId: userId)
+            self.isAwaitingEmailVerification = false
+            self.pendingVerificationEmail = ""
             self.isAuthenticated = true
             await loadUserData(userId: userId)
         } catch {
@@ -61,53 +85,199 @@ class UserStore {
     }
     
     // MARK: - Auth
-    func signUp(fullName: String, email: String, password: String) async {
+
+    /// Creates a new Supabase Auth account and initiates in-app email OTP verification.
+    /// Returns `true` when the app should navigate to the 6-digit OTP verification screen.
+    @discardableResult
+    func signUp(fullName: String, email: String, password: String) async -> Bool {
+        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmedName = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+
         isLoading = true
         errorMessage = nil
+        defer { isLoading = false }
+
         do {
-            // 1. Create the auth account
-            let _ = try await client.auth.signUp(
-                email: email,
+            let response = try await client.auth.signUp(
+                email: trimmedEmail,
                 password: password,
-                data: ["full_name": .string(fullName)]
+                data: ["full_name": .string(trimmedName)]
             )
-            
-            if let session = try? await client.auth.session {
-                let userId = session.user.id
-                await fetchCurrentUser(userId: userId)
-                isAuthenticated = true
-                isMfaRequired = false
-                await loadUserData(userId: userId)
-            } else {
-                errorMessage = "Account created! You can now sign in."
+
+            // When email confirmation is enabled in Supabase, signing up an already-registered
+            // email returns a user object with an empty `identities` array instead of throwing.
+            if let identities = response.user.identities, identities.isEmpty {
+                errorMessage = "An account with this email already exists. Please sign in instead."
+                return false
             }
+
+            // Never navigate straight to Home after signup; require in-app OTP verification.
+            isAuthenticated = false
+            isMfaRequired = false
+            pendingVerificationEmail = trimmedEmail
+            isAwaitingEmailVerification = true
+            return true
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = mapFriendlyError(error)
+            return false
         }
-        isLoading = false
     }
-    
-    func signIn(email: String, password: String) async {
+
+    /// Verifies the 6-digit signup OTP code inside the app.
+    /// Keeps `isAuthenticated = false` until the user taps "Continue to Focus4Good" on the success screen.
+    func verifySignUpOTP(email: String, code: String) async -> Bool {
+        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let trimmedCode = code.trimmingCharacters(in: .whitespacesAndNewlines)
+
         isLoading = true
         errorMessage = nil
+        defer { isLoading = false }
+
         do {
-            let _ = try await client.auth.signIn(
-                email: email,
+            let response = try await client.auth.verifyOTP(
+                email: trimmedEmail,
+                token: trimmedCode,
+                type: .signup
+            )
+
+            let userId = response.user.id
+            await fetchCurrentUser(userId: userId)
+            await loadUserData(userId: userId)
+            isMfaRequired = false
+            // Keep `isAwaitingEmailVerification = true` so the success screen stays visible
+            // until the user taps "Continue to Focus4Good".
+            return true
+        } catch {
+            errorMessage = mapFriendlyError(error, isOTPContext: true)
+            return false
+        }
+    }
+
+    /// Resends the signup email OTP verification code.
+    func resendSignUpOTP(email: String) async -> Bool {
+        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        errorMessage = nil
+        do {
+            try await client.auth.resend(email: trimmedEmail, type: .signup)
+            return true
+        } catch {
+            errorMessage = mapFriendlyError(error)
+            return false
+        }
+    }
+
+    /// Called when the user taps "Continue to Focus4Good" on the Verification Success screen.
+    func completeEmailVerification() {
+        isAwaitingEmailVerification = false
+        pendingVerificationEmail = ""
+        errorMessage = nil
+        isAuthenticated = true
+    }
+
+    /// Clears pending signup verification when user taps "Change Email".
+    func cancelPendingVerification() {
+        isAwaitingEmailVerification = false
+        pendingVerificationEmail = ""
+        errorMessage = nil
+    }
+
+    /// Authenticates an existing user. Returns `false` if email confirmation is still pending
+    /// (and sets `isAwaitingEmailVerification = true` so the UI can guide them to OTP verification).
+    @discardableResult
+    func signIn(email: String, password: String) async -> Bool {
+        let trimmedEmail = email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+
+        do {
+            let session = try await client.auth.signIn(
+                email: trimmedEmail,
                 password: password
             )
-            
-            let session = try await client.auth.session
+
+            if !isSessionEmailConfirmed(session) {
+                isAuthenticated = false
+                pendingVerificationEmail = trimmedEmail
+                isAwaitingEmailVerification = true
+                errorMessage = "Please verify your email address before signing in."
+                return false
+            }
+
             let userId = session.user.id
             await fetchCurrentUser(userId: userId)
-            
-            isAuthenticated = true
+            isAwaitingEmailVerification = false
+            pendingVerificationEmail = ""
             isMfaRequired = false
+            isAuthenticated = true
             await loadUserData(userId: userId)
+            return true
         } catch {
-            print("❌ Supabase signIn error: \(error)")
-            errorMessage = "Invalid user or password"
+            let raw = error.localizedDescription.lowercased()
+            if raw.contains("email not confirmed") || raw.contains("not confirmed") {
+                pendingVerificationEmail = trimmedEmail
+                isAwaitingEmailVerification = true
+                errorMessage = "Please verify your email address first."
+            } else {
+                errorMessage = mapFriendlyError(error)
+            }
+            return false
         }
-        isLoading = false
+    }
+
+    /// Used by `AuthManager` after Apple Sign-In succeeds so profile sync & data load share one path.
+    func completeExternalSignIn(userId: UUID, fullName: String? = nil) async {
+        await fetchCurrentUser(userId: userId)
+        if let fullName = fullName?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !fullName.isEmpty,
+           (currentUser?.fullName.isEmpty ?? true) || currentUser?.fullName == "User" {
+            await updateProfile(fullName: fullName, profileImageUrl: currentUser?.profileImageUrl)
+        }
+        isAwaitingEmailVerification = false
+        pendingVerificationEmail = ""
+        isMfaRequired = false
+        isAuthenticated = true
+        await loadUserData(userId: userId)
+    }
+
+    /// Maps raw Supabase / network errors into friendly, user-readable messages.
+    func mapFriendlyError(_ error: Error, isOTPContext: Bool = false) -> String {
+        let lower = error.localizedDescription.lowercased()
+
+        if isOTPContext {
+            if lower.contains("expired") {
+                return "This verification code has expired. Please request a new one."
+            }
+            if lower.contains("invalid") || lower.contains("token") || lower.contains("otp") {
+                return "Incorrect verification code. Please check the 6 digits and try again."
+            }
+        }
+
+        if lower.contains("invalid login credentials") || lower.contains("invalid credentials") {
+            return "Incorrect email or password. Please try again."
+        }
+        if lower.contains("already registered") || lower.contains("already exists") || lower.contains("user already") {
+            return "An account with this email already exists. Please sign in instead."
+        }
+        if lower.contains("email rate limit") || lower.contains("rate limit") || lower.contains("too many requests") {
+            return "Too many attempts. Please wait a moment and try again."
+        }
+        if lower.contains("weak") || lower.contains("password should be at least") {
+            return "Password is too weak. Use at least 8 characters with letters and numbers."
+        }
+        if lower.contains("invalid email") || lower.contains("unable to validate email") {
+            return "Please enter a valid email address."
+        }
+        if lower.contains("email not confirmed") {
+            return "Please verify your email address before signing in."
+        }
+        if lower.contains("network") || lower.contains("internet") || lower.contains("offline") || lower.contains("timed out") {
+            return "Network error. Please check your connection and try again."
+        }
+        if lower.contains("new password should be different") {
+            return "Please choose a different password from your previous one."
+        }
+        return error.localizedDescription
     }
     
     // MARK: - Apple Sign-In
@@ -179,9 +349,12 @@ class UserStore {
         currentUser = nil
         userSettings = nil
         isAuthenticated = false
+        isAwaitingEmailVerification = false
+        pendingVerificationEmail = ""
         isLoading = false
         errorMessage = nil
         isMfaRequired = false
+        currentNonce = nil
         // Clear ALL cached store data
         TaskStore.shared.clearData()
         ProgressStore.shared.clearData()
