@@ -11,8 +11,8 @@ struct BraindumpEditorView: View {
 
     @Environment(UserStore.self) private var userStore
     @Environment(CalmCentreStore.self) private var store
-    private var userId: UUID {
-        userStore.currentUser?.id ?? DummyData.currentUser.id
+    private var userId: UUID? {
+        userStore.currentUser?.id
     }
 
     var body: some View {
@@ -73,7 +73,7 @@ struct BraindumpEditorView: View {
 
     private func saveEntry() {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        guard !trimmed.isEmpty, let userId else { return }
         isEditorFocused = false
         Task {
             await store.addBrainDumpEntry(content: trimmed, userId: userId, folderId: folder.id)

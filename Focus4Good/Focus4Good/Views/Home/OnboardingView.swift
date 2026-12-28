@@ -74,6 +74,7 @@ struct OnboardingView: View {
 
     private func markSeenAndComplete() {
         hasSeenOnboarding = true
+        UserDefaults.standard.set(true, forKey: "hasSeenOnboarding")
         onComplete()
     }
 }

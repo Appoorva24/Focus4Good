@@ -109,7 +109,7 @@ struct ASMRPlayerView: View {
 
             let isFavourite = store.favouriteAsmrSoundIds.contains(sound.id)
             Button { 
-                let userId = userStore.currentUser?.id ?? DummyData.currentUser.id
+                guard let userId = userStore.currentUser?.id else { return }
                 store.toggleAsmrFavourite(soundId: sound.id, userId: userId) 
             } label: {
                 Image(systemName: isFavourite ? "heart.fill" : "heart")

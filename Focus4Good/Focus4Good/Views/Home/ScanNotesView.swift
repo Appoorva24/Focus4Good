@@ -277,9 +277,19 @@ enum VisionTextRecognizer {
         guard let cgImage = image.cgImage else { return [] }
 
         return try await withCheckedThrowingContinuation { continuation in
+            let lock = NSLock()
+            var hasResumed = false
+            let safeResume: (Result<[RecognizedTextLine], Error>) -> Void = { result in
+                lock.lock()
+                defer { lock.unlock() }
+                guard !hasResumed else { return }
+                hasResumed = true
+                continuation.resume(with: result)
+            }
+
             let request = VNRecognizeTextRequest { request, error in
                 if let error {
-                    continuation.resume(throwing: error)
+                    safeResume(.failure(error))
                     return
                 }
 
@@ -288,7 +298,7 @@ enum VisionTextRecognizer {
                     guard let top = obs.topCandidates(1).first else { return nil }
                     return RecognizedTextLine(text: top.string, confidence: top.confidence)
                 }
-                continuation.resume(returning: lines)
+                safeResume(.success(lines))
             }
 
             request.recognitionLevel = .accurate
@@ -299,7 +309,7 @@ enum VisionTextRecognizer {
                 do {
                     try handler.perform([request])
                 } catch {
-                    continuation.resume(throwing: error)
+                    safeResume(.failure(error))
                 }
             }
         }
@@ -531,7 +541,7 @@ enum HandwrittenTaskParser {
         let bareTimePattern = #"(?i)(?:\b(?:at|@)\s+)?\b([01]?\d|2[0-3]):([0-5]\d)\b"#
         if let result = matchTimeRegex(bareTimePattern, in: &text, hasAmPm: false, hasMinutes: true, referenceDate: referenceDate, calendar: calendar) {
             let hour = calendar.component(.hour, from: result.time)
-            let isAmbiguous = (1...12).contains(hour) && !text.contains("0\(hour)")
+            let isAmbiguous = (1...12).contains(hour) && !result.hadLeadingZero
             return (result.time, isAmbiguous)
         }
 
@@ -545,14 +555,16 @@ enum HandwrittenTaskParser {
         hasMinutes: Bool,
         referenceDate: Date,
         calendar: Calendar
-    ) -> (time: Date, Void)? {
+    ) -> (time: Date, hadLeadingZero: Bool)? {
         guard let regex = try? NSRegularExpression(pattern: pattern),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let fullRange = Range(match.range, in: text),
-              let hourRange = Range(match.range(at: 1), in: text),
-              var hour = Int(text[hourRange]) else {
+              let hourRange = Range(match.range(at: 1), in: text) else {
             return nil
         }
+        let hourString = String(text[hourRange])
+        guard var hour = Int(hourString) else { return nil }
+        let hadLeadingZero = hourString.count == 2 && hourString.hasPrefix("0")
 
         let minute: Int
         if hasMinutes, let minRange = Range(match.range(at: 2), in: text), let m = Int(text[minRange]) {
@@ -578,7 +590,7 @@ enum HandwrittenTaskParser {
             return nil
         }
         text.removeSubrange(fullRange)
-        return (date, ())
+        return (date, hadLeadingZero)
     }
 
     private static func extractStandaloneDateHeader(from line: String, referenceDate: Date, calendar: Calendar) -> Date? {

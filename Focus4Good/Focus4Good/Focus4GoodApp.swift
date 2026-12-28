@@ -30,6 +30,7 @@ struct Focus4GoodApp: App {
 
     // ── Navigation state ────────────────────────────────────────────
     @State private var appState: AppState = .splash
+    @State private var splashFinished = false
     
     // ── Scene phase (for re-engagement notifications) ───────────────
     @Environment(\.scenePhase) private var scenePhase
@@ -47,6 +48,7 @@ struct Focus4GoodApp: App {
                 case .onboarding:
                     OnboardingView(onComplete: {
                         hasSeenOnboarding = true
+                        UserDefaults.standard.set(true, forKey: "hasSeenOnboarding")
                         appState = userStore.isAuthenticated ? .app : .auth
                     })
 
@@ -66,10 +68,16 @@ struct Focus4GoodApp: App {
             .environment(calmCentreStore)
             .environment(communityStore)
             .onChange(of: userStore.isAuthenticated) { _, isAuth in
+                guard appState != .splash else { return }
                 if isAuth && !userStore.isAwaitingEmailVerification {
                     appState = .app
                 } else if !isAuth && appState == .app {
                     appState = .auth
+                }
+            }
+            .onChange(of: userStore.isSessionReady) { _, ready in
+                if ready && splashFinished && appState == .splash {
+                    handleSplashFinished()
                 }
             }
             .task {
@@ -89,15 +97,7 @@ struct Focus4GoodApp: App {
                                 appState = .app
                             }
                         } else if event == .signedOut {
-                            userStore.currentUser = nil
-                            userStore.isAuthenticated = false
-                            userStore.isAwaitingEmailVerification = false
-                            userStore.pendingVerificationEmail = ""
-                            taskStore.clearData()
-                            progressStore.clearData()
-                            communityStore.clearData()
-                            calmCentreStore.clearData()
-                            volunteerStore.clearData()
+                            userStore.handleRemoteSignOut()
                             if appState == .app {
                                 appState = .auth
                             }
@@ -139,10 +139,13 @@ struct Focus4GoodApp: App {
     // MARK: - Helpers
 
     private func handleSplashFinished() {
-        if !hasSeenOnboarding {
-            appState = .onboarding
-        } else if userStore.isAuthenticated {
+        splashFinished = true
+        guard userStore.isSessionReady else { return }
+        if userStore.isAuthenticated {
+            hasSeenOnboarding = true
             appState = .app
+        } else if !hasSeenOnboarding {
+            appState = .onboarding
         } else {
             appState = .auth
         }
@@ -161,20 +164,26 @@ struct MainTabView: View {
     @Environment(CalmCentreStore.self) private var store
     @State private var selectedTab: AppTab = .home
     
-    @AppStorage("unlockedBadgeIds") private var unlockedBadgeIdsRaw: String = "[]"
     @State private var newlyUnlockedBadge: ImpactBadge? = nil
+    
+    private var unlockedBadgeKey: String? {
+        guard let userId = userStore.currentUser?.id else { return nil }
+        return "unlockedBadgeIds_\(userId.uuidString)"
+    }
     
     private var unlockedIds: Set<String> {
         get {
-            guard let data = unlockedBadgeIdsRaw.data(using: .utf8),
+            guard let key = unlockedBadgeKey,
+                  let raw = UserDefaults.standard.string(forKey: key),
+                  let data = raw.data(using: .utf8),
                   let ids = try? JSONDecoder().decode(Set<String>.self, from: data) else { return [] }
             return ids
         }
         nonmutating set {
-            if let data = try? JSONEncoder().encode(newValue),
-               let str = String(data: data, encoding: .utf8) {
-                unlockedBadgeIdsRaw = str
-            }
+            guard let key = unlockedBadgeKey,
+                  let data = try? JSONEncoder().encode(newValue),
+                  let str = String(data: data, encoding: .utf8) else { return }
+            UserDefaults.standard.set(str, forKey: key)
         }
     }
 

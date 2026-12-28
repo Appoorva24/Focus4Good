@@ -9,12 +9,13 @@ struct BraindumpFoldersView: View {
     @State private var showNewFolderAlert = false
     @State private var newFolderName = ""
 
-    private var userId: UUID {
-        userStore.currentUser?.id ?? DummyData.currentUser.id
+    private var userId: UUID? {
+        userStore.currentUser?.id
     }
 
     private var folders: [BrainDumpFolder] {
-        store.brainDumpFolders.filter { $0.userId == userId }
+        guard let userId else { return [] }
+        return store.brainDumpFolders.filter { $0.userId == userId }
     }
 
     var body: some View {
@@ -78,7 +79,7 @@ struct BraindumpFoldersView: View {
             TextField("Folder name", text: $newFolderName)
             Button("Cancel", role: .cancel) {}
             Button("Create") {
-                guard !newFolderName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+                guard let userId, !newFolderName.trimmingCharacters(in: .whitespaces).isEmpty else { return }
                 store.addBrainDumpFolder(name: newFolderName, userId: userId)
             }
         } message: {
@@ -100,6 +101,7 @@ struct BraindumpFoldersView: View {
             }
         }
         .task(id: userId) {
+            guard let userId else { return }
             await store.fetchBrainDumpFolders(userId: userId)
             await store.fetchBrainDumpEntries(userId: userId)
         }

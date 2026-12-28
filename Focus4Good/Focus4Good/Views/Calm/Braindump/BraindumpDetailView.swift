@@ -33,7 +33,6 @@ struct BraindumpDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(CalmCentreStore.self) private var store
     @State private var showDeleteConfirmation = false
-    @State private var showSortSheet = false
 
     private var savedDrawing: PKDrawing? {
         guard let data = entry.drawingData, !data.isEmpty,
@@ -79,21 +78,6 @@ struct BraindumpDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .hideTabBar()
         .toolbar {
-            if !entry.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showSortSheet = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "sparkles")
-                            Text("Sort")
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(AppTheme.orange)
-                    }
-                }
-            }
-
             ToolbarItem(placement: .topBarTrailing) {
                 Button(role: .destructive) {
                     showDeleteConfirmation = true
@@ -102,9 +86,6 @@ struct BraindumpDetailView: View {
                         .foregroundStyle(.red)
                 }
             }
-        }
-        .sheet(isPresented: $showSortSheet) {
-            BraindumpSortSheet(entryText: entry.content, entryTitle: entry.title)
         }
         .confirmationDialog(
             "Delete this braindump?",

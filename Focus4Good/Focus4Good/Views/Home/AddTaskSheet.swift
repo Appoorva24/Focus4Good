@@ -9,7 +9,7 @@ struct AddTaskSheet: View {
     var editingTask: UserTask?
 
     @State private var title = ""
-    @State private var isDateEnabled = true
+    @State private var isDateEnabled = false
     @State private var selectedDate = Date()
     @State private var isEndDateEnabled = false
     @State private var endDate = Date()
@@ -41,7 +41,7 @@ struct AddTaskSheet: View {
         } else {
             let date = initialDate ?? Date()
             _selectedDate = State(initialValue: date)
-            _isDateEnabled = State(initialValue: true)
+            _isDateEnabled = State(initialValue: false)
         }
     }
 
@@ -67,16 +67,27 @@ struct AddTaskSheet: View {
                         DatePicker("", selection: $selectedDate, displayedComponents: .date)
                             .datePickerStyle(.graphical)
                             .tint(AppTheme.orange)
+                            .onChange(of: selectedDate) { _, newDate in
+                                if endDate < newDate {
+                                    endDate = newDate
+                                }
+                            }
                     }
 
                     Toggle(isOn: $isEndDateEnabled.animation()) {
                         Label("End Date", systemImage: "calendar.badge.clock")
-                            .foregroundStyle(AppTheme.warmTextPrimary)
+                            .foregroundStyle(isDateEnabled ? AppTheme.warmTextPrimary : AppTheme.warmTextSecondary)
                     }
                     .tint(AppTheme.orange)
+                    .disabled(!isDateEnabled)
+                    .onChange(of: isDateEnabled) { _, enabled in
+                        if !enabled {
+                            isEndDateEnabled = false
+                        }
+                    }
 
-                    if isEndDateEnabled {
-                        DatePicker("", selection: $endDate, displayedComponents: .date)
+                    if isDateEnabled && isEndDateEnabled {
+                        DatePicker("", selection: $endDate, in: selectedDate..., displayedComponents: .date)
                             .datePickerStyle(.graphical)
                             .tint(AppTheme.orange)
                     }
@@ -96,44 +107,38 @@ struct AddTaskSheet: View {
                 .listRowBackground(AppTheme.cardBg)
 
                 Section {
-                    Menu {
+                    Picker(selection: $repeatType) {
                         ForEach(UserTask.RepeatType.allCases, id: \.self) { type in
-                            Button(type.displayName) { repeatType = type }
+                            Text(type.displayName).tag(type)
                         }
                     } label: {
-                        HStack {
-                            Label("Repeat", systemImage: "arrow.2.circlepath").foregroundStyle(AppTheme.warmTextPrimary)
-                            Spacer()
-                            Text(repeatType.displayName).foregroundStyle(AppTheme.warmTextPrimary)
-                            Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(AppTheme.warmTextSecondary)
-                        }
+                        Label("Repeat", systemImage: "arrow.2.circlepath")
+                            .foregroundStyle(AppTheme.warmTextPrimary)
                     }
+                    .pickerStyle(.menu)
+                    .tint(AppTheme.warmTextPrimary)
                     
-                    Menu {
+                    Picker(selection: $priority) {
                         ForEach(UserTask.Priority.allCases, id: \.self) { level in
-                            Button(level.displayName) { priority = level }
+                            Text(level.displayName).tag(level)
                         }
                     } label: {
-                        HStack {
-                            Label("Priority", systemImage: "flag").foregroundStyle(AppTheme.warmTextPrimary)
-                            Spacer()
-                            Text(priority.displayName).foregroundStyle(AppTheme.warmTextPrimary)
-                            Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(AppTheme.warmTextSecondary)
-                        }
+                        Label("Priority", systemImage: "flag")
+                            .foregroundStyle(AppTheme.warmTextPrimary)
                     }
+                    .pickerStyle(.menu)
+                    .tint(AppTheme.warmTextPrimary)
 
-                    Menu {
+                    Picker(selection: $difficulty) {
                         ForEach(UserTask.Difficulty.allCases, id: \.self) { diff in
-                            Button(diff.displayName) { difficulty = diff }
+                            Text(diff.displayName).tag(diff)
                         }
                     } label: {
-                        HStack {
-                            Label("Difficulty", systemImage: "flame").foregroundStyle(AppTheme.warmTextPrimary)
-                            Spacer()
-                            Text(difficulty.displayName).foregroundStyle(AppTheme.warmTextPrimary)
-                            Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(AppTheme.warmTextSecondary)
-                        }
+                        Label("Difficulty", systemImage: "flame")
+                            .foregroundStyle(AppTheme.warmTextPrimary)
                     }
+                    .pickerStyle(.menu)
+                    .tint(AppTheme.warmTextPrimary)
                 } header: { Text("Repeat & Priority").foregroundStyle(AppTheme.warmTextPrimary).textCase(nil) }
                 .listRowBackground(AppTheme.cardBg)
 
@@ -203,8 +208,12 @@ struct AddTaskSheet: View {
         let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedTitle.isEmpty else { return }
 
-        let resolvedDate: Date? = isDateEnabled ? selectedDate : nil
-        let resolvedEndDate: Date? = isEndDateEnabled ? endDate : nil
+        let resolvedDate: Date = isDateEnabled
+            ? Calendar.current.startOfDay(for: selectedDate)
+            : Calendar.current.startOfDay(for: Date())
+        let resolvedEndDate: Date? = (isDateEnabled && isEndDateEnabled)
+            ? Calendar.current.startOfDay(for: max(endDate, selectedDate))
+            : nil
         let resolvedTime: Date? = isTimeEnabled ? selectedTime : nil
 
         Task {
@@ -220,7 +229,10 @@ struct AddTaskSheet: View {
                 existing.estimatedDuration = estimatedDuration
                 await taskStore.updateTask(existing)
             } else {
-                let userId = userStore.currentUser?.id ?? DummyData.currentUser.id
+                guard let userId = userStore.currentUser?.id else {
+                    taskStore.errorMessage = "Please sign in to save tasks."
+                    return
+                }
                 let task = UserTask(
                     userId: userId,
                     categoryId: nil,
@@ -237,8 +249,10 @@ struct AddTaskSheet: View {
                 )
                 await taskStore.addTask(task)
             }
-            await MainActor.run {
-                dismiss()
+            if taskStore.errorMessage == nil {
+                await MainActor.run {
+                    dismiss()
+                }
             }
         }
     }

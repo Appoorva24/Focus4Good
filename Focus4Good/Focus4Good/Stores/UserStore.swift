@@ -226,12 +226,18 @@ class UserStore {
     }
 
     /// Used by `AuthManager` after Apple Sign-In succeeds so profile sync & data load share one path.
-    func completeExternalSignIn(userId: UUID, fullName: String? = nil) async {
+    func completeExternalSignIn(userId: UUID, fullName: String? = nil, email: String? = nil) async {
         await fetchCurrentUser(userId: userId)
-        if let fullName = fullName?.trimmingCharacters(in: .whitespacesAndNewlines),
-           !fullName.isEmpty,
+        let trimmedName = fullName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedEmail = email?.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        if let trimmedName, !trimmedName.isEmpty,
            (currentUser?.fullName.isEmpty ?? true) || currentUser?.fullName == "User" {
-            await updateProfile(fullName: fullName, profileImageUrl: currentUser?.profileImageUrl)
+            await updateProfile(fullName: trimmedName, profileImageUrl: currentUser?.profileImageUrl)
+        }
+        if let trimmedEmail, !trimmedEmail.isEmpty,
+           (currentUser?.email.isEmpty ?? true) {
+            currentUser?.email = trimmedEmail
         }
         isAwaitingEmailVerification = false
         pendingVerificationEmail = ""
@@ -305,12 +311,16 @@ class UserStore {
             let session = try await client.auth.signInWithIdToken(
                 credentials: .init(provider: .apple, idToken: idToken, nonce: nonce)
             )
-            let userId = session.user.id
-            await fetchCurrentUser(userId: userId)
-            isAuthenticated = true
-            await loadUserData(userId: userId)
+            let formatter = PersonNameComponentsFormatter()
+            let fullName = credential.fullName.map { formatter.string(from: $0) }
+            let email = credential.email
+            await completeExternalSignIn(
+                userId: session.user.id,
+                fullName: fullName,
+                email: email
+            )
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = mapFriendlyError(error)
         }
         isLoading = false
         currentNonce = nil
@@ -343,8 +353,18 @@ class UserStore {
     }
     
     func signOut() {
-        // Sign out from Supabase (fire-and-forget is fine — we clear local state immediately)
+        // Sign out from Supabase (fire-and-forget — local state clears immediately)
         Task { try? await client.auth.signOut() }
+        handleRemoteSignOut()
+    }
+
+    func handleRemoteSignOut() {
+        let previousUserId = currentUser?.id
+        // Stop all active audio services immediately
+        ASMRAudioService.shared.stop()
+        DeepFocusAudioService.shared.stop()
+        BreatheAudioService.shared.stopAll()
+        JPMRAudioService.shared.stopAll()
         // Clear auth state
         currentUser = nil
         userSettings = nil
@@ -354,6 +374,9 @@ class UserStore {
         isLoading = false
         errorMessage = nil
         isMfaRequired = false
+        hasMfaEnabled = false
+        currentMfaFactorId = nil
+        showNewUserBonusPopup = false
         currentNonce = nil
         // Clear ALL cached store data
         TaskStore.shared.clearData()
@@ -363,8 +386,36 @@ class UserStore {
         VolunteerStore.shared.clearData()
         UserDefaults.standard.removeObject(forKey: "unlockedBadgeIds")
         UserDefaults.standard.removeObject(forKey: "deep_focus_favourite")
+        if let previousUserId {
+            let suffix = previousUserId.uuidString
+            UserDefaults.standard.removeObject(forKey: "unlockedBadgeIds_\(suffix)")
+            UserDefaults.standard.removeObject(forKey: "deep_focus_favourite_\(suffix)")
+            UserDefaults.standard.removeObject(forKey: "user_focus_points_\(suffix)")
+            UserDefaults.standard.removeObject(forKey: "user_current_streak_\(suffix)")
+            UserDefaults.standard.removeObject(forKey: "user_best_streak_\(suffix)")
+        }
         // Cancel pending notifications
         NotificationManager.shared.cancelAllNotifications()
+    }
+
+    /// Permanently deletes the signed-in user's account via the server-side `delete-account` Edge Function.
+    func deleteAccount() async -> Bool {
+        isLoading = true
+        errorMessage = nil
+        defer { isLoading = false }
+        do {
+            let session = try await client.auth.session
+            try await client.functions.invoke(
+                "delete-account",
+                options: .init(headers: ["Authorization": "Bearer \(session.accessToken)"])
+            )
+            handleRemoteSignOut()
+            try? await client.auth.signOut()
+            return true
+        } catch {
+            errorMessage = mapFriendlyError(error)
+            return false
+        }
     }
     
     // MARK: - Password Reset
@@ -420,9 +471,10 @@ class UserStore {
         async let jpmr: ()        = CalmCentreStore.shared.fetchJpmrSessions(userId: userId)
         async let meditation: ()  = CalmCentreStore.shared.fetchGuidedMeditationSessions(userId: userId)
         async let asmr: ()        = CalmCentreStore.shared.fetchAsmrSounds()
+        async let favAsmr: ()     = CalmCentreStore.shared.fetchFavouriteAsmrSounds(userId: userId)
         async let folders: ()     = CalmCentreStore.shared.fetchBrainDumpFolders(userId: userId)
         async let entries: ()     = CalmCentreStore.shared.fetchBrainDumpEntries(userId: userId)
-        _ = await (progress, communities, categories, ngos, events, regs, breathing, jpmr, meditation, asmr, folders, entries)
+        _ = await (progress, communities, categories, ngos, events, regs, breathing, jpmr, meditation, asmr, favAsmr, folders, entries)
         
         // Ensure default community and posts exist
         await CommunityStore.shared.seedSondharaCommunityIfNeeded(userId: userId)
@@ -432,19 +484,17 @@ class UserStore {
     func fetchCurrentUser(userId: UUID) async {
         isLoading = true
         do {
-            var user: User = try await client
+            let user: User = try await client
                 .from("profiles")
                 .select()
                 .eq("id", value: userId.uuidString)
                 .single()
                 .execute()
                 .value
-            let savedPoints = UserDefaults.standard.object(forKey: "user_focus_points_\(user.id.uuidString)") as? Int ?? user.focusPoints
-            let savedStreak = UserDefaults.standard.object(forKey: "user_current_streak_\(user.id.uuidString)") as? Int ?? user.currentStreak
-            let savedBest = UserDefaults.standard.object(forKey: "user_best_streak_\(user.id.uuidString)") as? Int ?? user.bestStreak
-            user.focusPoints = savedPoints
-            user.currentStreak = savedStreak
-            user.bestStreak = savedBest
+            // Supabase server values are authoritative — sync local cache to match server
+            UserDefaults.standard.set(user.focusPoints, forKey: "user_focus_points_\(user.id.uuidString)")
+            UserDefaults.standard.set(user.currentStreak, forKey: "user_current_streak_\(user.id.uuidString)")
+            UserDefaults.standard.set(user.bestStreak, forKey: "user_best_streak_\(user.id.uuidString)")
             currentUser = user
         } catch {
             print("⚠️ fetchCurrentUser: \(error.localizedDescription), using session fallback")
@@ -466,21 +516,40 @@ class UserStore {
         isLoading = false
     }
     
+    private struct ProfileUpdatePayload: Encodable {
+        let fullName: String
+        let profileImageUrl: String?
+        
+        enum CodingKeys: String, CodingKey {
+            case fullName = "full_name"
+            case profileImageUrl = "profile_image_url"
+        }
+        
+        func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(fullName, forKey: .fullName)
+            try c.encode(profileImageUrl, forKey: .profileImageUrl)
+        }
+    }
+    
     func updateProfile(fullName: String, profileImageUrl: String?) async {
         guard let userId = currentUser?.id else { return }
+        errorMessage = nil
         do {
+            let trimmedUrl = profileImageUrl?.trimmingCharacters(in: .whitespacesAndNewlines)
+            let payload = ProfileUpdatePayload(
+                fullName: fullName,
+                profileImageUrl: (trimmedUrl?.isEmpty == false) ? trimmedUrl : nil
+            )
             try await client
                 .from("profiles")
-                .update([
-                    "full_name": fullName,
-                    "profile_image_url": profileImageUrl ?? ""
-                ])
+                .update(payload)
                 .eq("id", value: userId.uuidString)
                 .execute()
             
             // Update local state
             currentUser?.fullName = fullName
-            currentUser?.profileImageUrl = profileImageUrl
+            currentUser?.profileImageUrl = payload.profileImageUrl
         } catch {
             errorMessage = error.localizedDescription
         }

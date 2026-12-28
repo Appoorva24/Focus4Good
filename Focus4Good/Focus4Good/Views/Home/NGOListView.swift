@@ -11,9 +11,7 @@ struct NGOListView: View {
     }
     
     private var currentLevel: Int {
-        // Temporarily hardcoded to 5 to unlock all levels for testing
-        // userStore.currentUser?.currentLevel ?? 1
-        5
+        userStore.currentUser?.currentLevel ?? 1
     }
 
     var body: some View {

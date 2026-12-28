@@ -7,6 +7,7 @@ struct ScheduleView: View {
     @State private var showScanNotes = false
     @State private var taskToEdit: UserTask?
     @State private var selectedTask: UserTask?
+    @State private var taskPendingDelete: UserTask?
 
     @State private var selectedDate: Date = Date()
     @State private var isUpcomingExpanded = true
@@ -69,7 +70,26 @@ struct ScheduleView: View {
         }
 
         .navigationDestination(item: $selectedTask) { task in
-            PomodoroView(task: task)
+            PomodoroView(task: task, targetDate: selectedDate)
+        }
+        .confirmationDialog(
+            "Delete Repeating Task?",
+            isPresented: Binding(
+                get: { taskPendingDelete != nil },
+                set: { if !$0 { taskPendingDelete = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: taskPendingDelete
+        ) { task in
+            Button("Delete Entire Series", role: .destructive) {
+                Task { await taskStore.deleteTask(task) }
+                taskPendingDelete = nil
+            }
+            Button("Cancel", role: .cancel) {
+                taskPendingDelete = nil
+            }
+        } message: { task in
+            Text("\"\(task.title)\" repeats \(task.repeatType.displayName.lowercased()). Deleting it removes all occurrences.")
         }
         .onAppear {
             // Refresh tasks and completions whenever the schedule is opened
@@ -313,7 +333,11 @@ struct ScheduleView: View {
     private func deleteTasks(at indexSet: IndexSet, from source: [UserTask]) {
         for index in indexSet where source.indices.contains(index) {
             let taskToDelete = source[index]
-            Task { await taskStore.deleteTask(taskToDelete) }
+            if taskToDelete.repeatType != .never {
+                taskPendingDelete = taskToDelete
+            } else {
+                Task { await taskStore.deleteTask(taskToDelete) }
+            }
         }
     }
 

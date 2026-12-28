@@ -16,7 +16,7 @@ struct HomeView: View {
     @Environment(VolunteerStore.self) private var volunteerStore
     @State private var navigationPath = NavigationPath()
     @State private var showProfile = false
-    @State private var appeared = false
+    @State private var appeared = true
     @State private var profileImage: UIImage? = nil
     @State private var isPomodoroActive = false
     @State private var showCustomFocus = false
@@ -119,9 +119,6 @@ struct HomeView: View {
             }
             .onAppear {
                 loadProfileImage()
-                withAnimation(.easeOut(duration: 0.5).delay(0.1)) {
-                    appeared = true
-                }
             }
         }
     }
@@ -413,10 +410,10 @@ struct HomeView: View {
     // ─────────────────────────────────────────────────────────────────
 
     private func startQuickFocus(minutes: Int) {
-        guard !isPomodoroActive else { return }
+        guard !isPomodoroActive, let userId = userStore.currentUser?.id else { return }
         isPomodoroActive = true
         let quickTask = UserTask(
-            userId: userStore.currentUser?.id ?? DummyData.currentUser.id,
+            userId: userId,
             title: "Quick Focus (\(minutes)m)",
             repeatType: .never,
             priority: .none,

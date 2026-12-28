@@ -118,7 +118,6 @@ extension UserTask: Codable {
         try c.encode(title, forKey: .title)
         try c.encode(repeatType, forKey: .repeatType)
         try c.encode(priority, forKey: .priority)
-        try c.encode(difficulty, forKey: .difficulty)
         try c.encode(isCompleted, forKey: .isCompleted)
         try c.encodeIfPresent(estimatedDuration, forKey: .estimatedDuration)
 

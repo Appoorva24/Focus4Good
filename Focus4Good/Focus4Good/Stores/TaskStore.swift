@@ -196,21 +196,36 @@ class TaskStore {
     static let shared = TaskStore()
     private var client: SupabaseClient { SupabaseManager.shared.client }
     
-    private let tasksCacheKey = "cached_user_tasks"
-    private let completionsCacheKey = "cached_task_completions"
+    private var currentUserId: UUID?
+    private var tasksCacheKey: String? {
+        currentUserId.map { "cached_user_tasks_\($0.uuidString)" }
+    }
+    private var completionsCacheKey: String? {
+        currentUserId.map { "cached_task_completions_\($0.uuidString)" }
+    }
     
     init() {
-        loadLocalData()
+    }
+    
+    func configureForUser(_ userId: UUID) {
+        if currentUserId != userId {
+            currentUserId = userId
+            tasks = []
+            taskCompletions = [:]
+            loadLocalData()
+        }
     }
     
     // MARK: - Local Persistence
     private func loadLocalData() {
-        if let data = UserDefaults.standard.data(forKey: tasksCacheKey),
+        if let tasksCacheKey,
+           let data = UserDefaults.standard.data(forKey: tasksCacheKey),
            let cached = try? JSONDecoder().decode([UserTask].self, from: data) {
             self.tasks = cached.map { normalizeTaskDates($0) }
             print("📦 Loaded \(self.tasks.count) tasks from local storage")
         }
-        if let data = UserDefaults.standard.data(forKey: completionsCacheKey),
+        if let completionsCacheKey,
+           let data = UserDefaults.standard.data(forKey: completionsCacheKey),
            let rawMap = try? JSONDecoder().decode([String: [String]].self, from: data) {
             var map: [UUID: Set<String>] = [:]
             for (k, v) in rawMap {
@@ -224,12 +239,14 @@ class TaskStore {
     }
     
     private func saveTasksLocally() {
-        if let data = try? JSONEncoder().encode(tasks) {
+        if let tasksCacheKey, let data = try? JSONEncoder().encode(tasks) {
             UserDefaults.standard.set(data, forKey: tasksCacheKey)
         }
-        let rawMap = Dictionary(uniqueKeysWithValues: taskCompletions.map { ($0.key.uuidString, Array($0.value)) })
-        if let data = try? JSONEncoder().encode(rawMap) {
-            UserDefaults.standard.set(data, forKey: completionsCacheKey)
+        if let completionsCacheKey {
+            let rawMap = Dictionary(uniqueKeysWithValues: taskCompletions.map { ($0.key.uuidString, Array($0.value)) })
+            if let data = try? JSONEncoder().encode(rawMap) {
+                UserDefaults.standard.set(data, forKey: completionsCacheKey)
+            }
         }
     }
     
@@ -250,6 +267,7 @@ class TaskStore {
     
     // MARK: - Fetch Tasks from Supabase
     func fetchTasks(userId: UUID) async {
+        configureForUser(userId)
         isLoading = true
         defer { isLoading = false }
         do {
@@ -261,32 +279,31 @@ class TaskStore {
                 .execute()
                 .value
             
-            if !fetched.isEmpty {
-                let normalizedFetched = fetched.map { normalizeTaskDates($0) }
-                // Merge fetched with any local-only tasks to never lose newly created offline tasks
-                var merged = normalizedFetched
-                let fetchedIds = Set(normalizedFetched.map { $0.id })
-                for localTask in tasks where !fetchedIds.contains(localTask.id) {
-                    merged.append(localTask)
-                }
-                tasks = merged
-                saveTasksLocally()
-                print("✅ Synced \(tasks.count) tasks from Supabase")
-            }
+            let normalizedFetched = fetched.map { normalizeTaskDates($0) }
+            tasks = normalizedFetched
+            saveTasksLocally()
+            print("✅ Synced \(tasks.count) tasks from Supabase")
         } catch {
-            // Auth bypassed or offline — preserve local tasks
+            errorMessage = error.localizedDescription
             print("⚠️ fetchTasks: \(error.localizedDescription), using \(tasks.count) local tasks")
         }
     }
 
     // MARK: - Clear (called on sign-out)
     func clearData() {
+        if let tasksCacheKey {
+            UserDefaults.standard.removeObject(forKey: tasksCacheKey)
+        }
+        if let completionsCacheKey {
+            UserDefaults.standard.removeObject(forKey: completionsCacheKey)
+        }
+        currentUserId = nil
         tasks = []
         categories = []
         taskCompletions = [:]
         errorMessage = nil
-        UserDefaults.standard.removeObject(forKey: tasksCacheKey)
-        UserDefaults.standard.removeObject(forKey: completionsCacheKey)
+        UserDefaults.standard.removeObject(forKey: "cached_user_tasks")
+        UserDefaults.standard.removeObject(forKey: "cached_task_completions")
     }
     
     // MARK: - Add Task
@@ -311,7 +328,7 @@ class TaskStore {
             await NotificationManager.shared.scheduleNotification(for: taskToAdd)
         }
         
-        // 4. Try syncing to Supabase in the background
+        // 4. Try syncing to Supabase
         do {
             let inserted: UserTask = try await client
                 .from("tasks")
@@ -337,8 +354,10 @@ class TaskStore {
                 tasks = updated
                 saveTasksLocally()
             }
+            errorMessage = nil
             print("☁️ Task synced to Supabase: \(finalTask.title)")
         } catch {
+            errorMessage = error.localizedDescription
             print("⚠️ Supabase sync skipped/failed (offline/bypassed): \(error.localizedDescription)")
         }
     }
@@ -359,7 +378,6 @@ class TaskStore {
         let scheduledTime: String?
         let repeatType: UserTask.RepeatType
         let priority: UserTask.Priority
-        let difficulty: UserTask.Difficulty
         let isCompleted: Bool
         let estimatedDuration: Int?
 
@@ -371,7 +389,6 @@ class TaskStore {
             case scheduledTime = "scheduled_time"
             case repeatType = "repeat_type"
             case priority
-            case difficulty
             case isCompleted = "is_completed"
             case estimatedDuration = "estimated_duration"
         }
@@ -384,7 +401,6 @@ class TaskStore {
             self.scheduledTime = task.scheduledTime.map { SupabaseDateCoding.encodeTimeOnly($0) }
             self.repeatType = task.repeatType
             self.priority = task.priority
-            self.difficulty = task.difficulty
             self.isCompleted = task.isCompleted
             self.estimatedDuration = task.estimatedDuration
         }
@@ -398,7 +414,6 @@ class TaskStore {
             try c.encode(scheduledTime, forKey: .scheduledTime)
             try c.encode(repeatType, forKey: .repeatType)
             try c.encode(priority, forKey: .priority)
-            try c.encode(difficulty, forKey: .difficulty)
             try c.encode(isCompleted, forKey: .isCompleted)
             try c.encode(estimatedDuration, forKey: .estimatedDuration)
         }
@@ -536,20 +551,26 @@ class TaskStore {
     
     // MARK: - Fetch Task Completions
     func fetchTaskCompletions(userId: UUID) async {
+        configureForUser(userId)
+        let taskIds = tasks.filter { $0.userId == userId }.map { $0.id.uuidString }
+        guard !taskIds.isEmpty else {
+            taskCompletions = [:]
+            saveTasksLocally()
+            return
+        }
         do {
             let fetched: [TaskCompletion] = try await client
                 .from("task_completions")
                 .select()
-                .in("task_id", values: tasks.map { $0.id.uuidString })
+                .in("task_id", values: taskIds)
                 .execute()
                 .value
             
+            var rebuilt: [UUID: Set<String>] = [:]
             for c in fetched {
-                if taskCompletions[c.taskId] == nil {
-                    taskCompletions[c.taskId] = []
-                }
-                taskCompletions[c.taskId]?.insert(c.completedDate)
+                rebuilt[c.taskId, default: []].insert(c.completedDate)
             }
+            taskCompletions = rebuilt
             saveTasksLocally()
             print("✅ Fetched \(fetched.count) task completions")
         } catch {

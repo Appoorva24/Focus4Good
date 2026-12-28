@@ -15,6 +15,9 @@ struct ProfileView: View {
     @State private var profileImage: UIImage? = nil
     @State private var showBadges = false
     @State private var showPhotoError = false
+    @State private var showDeleteAccountAlert = false
+    @State private var isDeletingAccount = false
+    @State private var deleteAccountError: String?
 
     private var userName: String { userStore.currentUser?.fullName ?? "User" }
     private var userEmail: String { userStore.currentUser?.email ?? "" }
@@ -151,7 +154,7 @@ struct ProfileView: View {
                     } header: { Text("App Settings").foregroundStyle(AppTheme.warmTextPrimary).textCase(nil) }
                     .listRowBackground(AppTheme.cardBg)
 
-                    // Sign Out
+                    // Sign Out & Delete Account
                     Section {
                         Button(role: .destructive) {
                             showSignOutAlert = true
@@ -173,6 +176,31 @@ struct ProfileView: View {
                             }
                             .padding(.vertical, 2)
                         }
+
+                        Button(role: .destructive) {
+                            showDeleteAccountAlert = true
+                        } label: {
+                            HStack(spacing: 14) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(AppTheme.destructive.opacity(0.12))
+                                        .frame(width: 32, height: 32)
+                                    Image(systemName: "trash.fill")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(AppTheme.destructive)
+                                }
+
+                                Text(isDeletingAccount ? "Deleting Account..." : "Delete Account")
+                                    .font(.body)
+                                    .foregroundStyle(AppTheme.destructive)
+                                Spacer()
+                                if isDeletingAccount {
+                                    ProgressView()
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .disabled(isDeletingAccount)
                     }
                     .listRowBackground(AppTheme.cardBg)
                 }
@@ -244,12 +272,42 @@ struct ProfileView: View {
         } message: {
             Text("Are you sure you want to sign out?")
         }
-        .alert("Notifications", isPresented: $showNotificationsAlert) {
+        .alert("Delete Account", isPresented: $showDeleteAccountAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete Permanently", role: .destructive) {
+                Task {
+                    isDeletingAccount = true
+                    let ok = await userStore.deleteAccount()
+                    isDeletingAccount = false
+                    if ok {
+                        dismiss()
+                    } else {
+                        deleteAccountError = userStore.errorMessage ?? "Could not delete your account. Please try again."
+                    }
+                }
+            }
+        } message: {
+            Text("This will permanently delete your account and all associated data. This action cannot be undone.")
+        }
+        .alert("Delete Account Failed", isPresented: .init(
+            get: { deleteAccountError != nil },
+            set: { if !$0 { deleteAccountError = nil } }
+        )) {
             Button("OK", role: .cancel) {}
-        } message: { Text("Notification settings will be available when backend is connected.") }
+        } message: {
+            Text(deleteAccountError ?? "")
+        }
+        .alert("Notifications", isPresented: $showNotificationsAlert) {
+            Button("Open Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    UIApplication.shared.open(url)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text("Manage Focus4Good notification preferences in iOS Settings.") }
         .alert("Timezone", isPresented: $showTimezoneAlert) {
             Button("OK", role: .cancel) {}
-        } message: { Text("Current timezone: New Delhi (IST)") }
+        } message: { Text("Current timezone: \(TimeZone.current.identifier)") }
         .sheet(isPresented: $showEditProfile) {
             EditProfileView()
         }
@@ -331,6 +389,8 @@ struct EditProfileView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var fullName = ""
     @State private var email = ""
+    @State private var isSaving = false
+    @State private var saveError: String?
 
     var body: some View {
         NavigationStack {
@@ -342,10 +402,18 @@ struct EditProfileView: View {
                     }
                     HStack(spacing: 12) {
                         Image(systemName: "envelope").foregroundStyle(AppTheme.orange).frame(width: 20)
-                        TextField("Email", text: $email).font(.subheadline)
-                            .keyboardType(.emailAddress).textInputAutocapitalization(.never)
+                        Text(email.isEmpty ? "No email" : email)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
                     }
                 } header: { Text("Personal Info").textCase(nil) }
+                if let saveError {
+                    Section {
+                        Text(saveError)
+                            .font(.caption)
+                            .foregroundStyle(AppTheme.destructive)
+                    }
+                }
             }
             .listStyle(.insetGrouped)
             .navigationTitle("Edit Profile")
@@ -353,18 +421,32 @@ struct EditProfileView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("Cancel") { dismiss() }.foregroundStyle(AppTheme.warmTextSecondary)
+                        .disabled(isSaving)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Save") {
+                        let trimmed = fullName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !trimmed.isEmpty else {
+                            saveError = "Please enter your name."
+                            return
+                        }
+                        isSaving = true
+                        saveError = nil
                         Task {
                             await userStore.updateProfile(
-                                fullName: fullName,
+                                fullName: trimmed,
                                 profileImageUrl: userStore.currentUser?.profileImageUrl
                             )
+                            isSaving = false
+                            if let err = userStore.errorMessage {
+                                saveError = err
+                            } else {
+                                dismiss()
+                            }
                         }
-                        dismiss()
                     }
                     .font(.headline).foregroundStyle(AppTheme.orange)
+                    .disabled(isSaving)
                 }
             }
             .onAppear {

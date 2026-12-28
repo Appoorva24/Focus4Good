@@ -149,7 +149,7 @@ struct ASMRPlaylistDetailView: View {
                 
                 let isFav = store.favouriteAsmrSoundIds.contains(sound.id)
                 Button {
-                    let userId = userStore.currentUser?.id ?? DummyData.currentUser.id
+                    guard let userId = userStore.currentUser?.id else { return }
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.75)) {
                         store.toggleAsmrFavourite(soundId: sound.id, userId: userId)
                     }

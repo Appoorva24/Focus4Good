@@ -5,7 +5,7 @@ struct DataPrivacyView: View {
     var body: some View {
         List {
             Section {
-                Text("Focus4Good collects only the data necessary to provide you with the best focus and volunteer experience. Your data is stored securely and is never sold to third parties.")
+                Text("Focus4Good collects only the data necessary to provide you with a calm, focused productivity experience. Your data is stored securely and is never sold to third parties.")
                     .font(.subheadline)
                     .foregroundStyle(AppTheme.textSecondary)
                     .padding(.vertical, 4)
@@ -15,7 +15,7 @@ struct DataPrivacyView: View {
                 PrivacyRow(
                     icon: "person.text.rectangle.fill",
                     title: "Profile Information",
-                    description: "Name, email, and profile photo are used to personalize your experience and community interactions."
+                    description: "Name, email, and profile photo are used to personalize your Focus4Good account."
                 )
             }
             
@@ -29,14 +29,6 @@ struct DataPrivacyView: View {
                     icon: "brain.head.profile",
                     title: "Calm Centre",
                     description: "Brain dump entries and meditation history are kept private to you to help your mental wellbeing."
-                )
-            }
-            
-            Section(header: Text("Community & Volunteering").textCase(nil)) {
-                PrivacyRow(
-                    icon: "person.3.fill",
-                    title: "Social Interactions",
-                    description: "Posts, comments, and volunteer event registrations are shared with the relevant communities and NGOs."
                 )
             }
         }
@@ -66,12 +58,22 @@ struct PermissionsView: View {
                 PermissionRow(
                     icon: "photo.on.rectangle.angled",
                     title: "Photo Library",
-                    description: "Used to let you upload a profile picture and share images in community posts."
+                    description: "Used to let you select a profile picture for your account."
                 )
                 PermissionRow(
                     icon: "camera.fill",
                     title: "Camera",
-                    description: "Used to scan your handwritten notes and convert them into digital tasks using Vision AI."
+                    description: "Used to scan your handwritten notes and convert them into digital tasks on-device."
+                )
+                PermissionRow(
+                    icon: "mic.fill",
+                    title: "Microphone",
+                    description: "Used to capture your voice when dictating Brain Dump entries."
+                )
+                PermissionRow(
+                    icon: "waveform",
+                    title: "Speech Recognition",
+                    description: "Used to transcribe your voice into text for Brain Dump entries."
                 )
             }
             

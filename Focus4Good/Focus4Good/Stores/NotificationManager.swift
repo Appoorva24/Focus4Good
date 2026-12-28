@@ -106,16 +106,19 @@ class NotificationManager {
             triggerComponents.year = nil
             triggerComponents.month = nil
             triggerComponents.day = nil
-            let weekday = Calendar.current.component(.weekday, from: task.scheduledDate ?? Date())
+            let weekday = calWeekday(from: notificationDate(for: task))
             triggerComponents.weekday = weekday
             
         case .weekdays:
-            // Monday to Friday — schedule 5 separate notifications
-            for weekday in 2...6 {
+            // Monday to Friday — shift weekday if the 5-minute reminder crosses midnight backward
+            let crossesMidnightBackward = didCrossMidnightBackward(for: task)
+            for rawWeekday in 2...6 {
                 var weekdayComponents = triggerComponents
                 weekdayComponents.year = nil
                 weekdayComponents.month = nil
-                weekdayComponents.weekday = weekday
+                weekdayComponents.day = nil
+                let adjustedWeekday = crossesMidnightBackward ? ((rawWeekday - 2 + 7) % 7 + 1) : rawWeekday
+                weekdayComponents.weekday = adjustedWeekday
                 
                 let trigger = UNCalendarNotificationTrigger(
                     dateMatching: weekdayComponents,
@@ -123,7 +126,7 @@ class NotificationManager {
                 )
                 
                 let request = UNNotificationRequest(
-                    identifier: "\(task.id.uuidString)-weekday-\(weekday)",
+                    identifier: "\(task.id.uuidString)-weekday-\(rawWeekday)",
                     content: content,
                     trigger: trigger
                 )
@@ -133,12 +136,15 @@ class NotificationManager {
             return
             
         case .weekends:
-            // Saturday and Sunday
-            for weekday in [1, 7] {
+            // Saturday and Sunday — shift weekday if the 5-minute reminder crosses midnight backward
+            let crossesMidnightBackward = didCrossMidnightBackward(for: task)
+            for rawWeekday in [1, 7] {
                 var weekendComponents = triggerComponents
                 weekendComponents.year = nil
                 weekendComponents.month = nil
-                weekendComponents.weekday = weekday
+                weekendComponents.day = nil
+                let adjustedWeekday = crossesMidnightBackward ? ((rawWeekday - 2 + 7) % 7 + 1) : rawWeekday
+                weekendComponents.weekday = adjustedWeekday
                 
                 let trigger = UNCalendarNotificationTrigger(
                     dateMatching: weekendComponents,
@@ -146,7 +152,7 @@ class NotificationManager {
                 )
                 
                 let request = UNNotificationRequest(
-                    identifier: "\(task.id.uuidString)-weekend-\(weekday)",
+                    identifier: "\(task.id.uuidString)-weekend-\(rawWeekday)",
                     content: content,
                     trigger: trigger
                 )
@@ -162,10 +168,20 @@ class NotificationManager {
         case .yearly:
             triggerComponents.year = nil
             
-        default:
-            triggerComponents.year = nil
-            triggerComponents.month = nil
-            triggerComponents.day = nil
+        case .fortnightly, .every3Months, .every6Months, .custom, .never:
+            // UNCalendarNotificationTrigger does not support multi-week / multi-month intervals;
+            // schedule a single next-occurrence reminder instead of repeating every day.
+            let trigger = UNCalendarNotificationTrigger(
+                dateMatching: dateComponents,
+                repeats: false
+            )
+            let request = UNNotificationRequest(
+                identifier: task.id.uuidString,
+                content: content,
+                trigger: trigger
+            )
+            try? await UNUserNotificationCenter.current().add(request)
+            return
         }
         
         let trigger = UNCalendarNotificationTrigger(
@@ -182,6 +198,30 @@ class NotificationManager {
         try? await UNUserNotificationCenter.current().add(request)
     }
     
+    private func notificationDate(for task: UserTask) -> Date {
+        let cal = Calendar.current
+        let taskDate = task.scheduledDate ?? Date()
+        guard let scheduledTime = task.scheduledTime else { return taskDate }
+        var combined = cal.dateComponents([.year, .month, .day], from: taskDate)
+        let time = cal.dateComponents([.hour, .minute], from: scheduledTime)
+        combined.hour = time.hour
+        combined.minute = time.minute
+        let full = cal.date(from: combined) ?? scheduledTime
+        return cal.date(byAdding: .minute, value: -5, to: full) ?? full
+    }
+
+    private func didCrossMidnightBackward(for task: UserTask) -> Bool {
+        let cal = Calendar.current
+        guard let scheduledTime = task.scheduledTime else { return false }
+        let time = cal.dateComponents([.hour, .minute], from: scheduledTime)
+        let totalMinutes = (time.hour ?? 0) * 60 + (time.minute ?? 0)
+        return totalMinutes < 5
+    }
+
+    private func calWeekday(from date: Date) -> Int {
+        Calendar.current.component(.weekday, from: date)
+    }
+
     // MARK: - Cancel Notifications
     
     /// Cancel notification for a specific task

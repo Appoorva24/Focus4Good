@@ -191,13 +191,35 @@ struct RescueScorer {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.locale = Locale(identifier: "en_US_POSIX")
-        let today = formatter.string(from: Calendar.current.startOfDay(for: Date()))
+        let cal = Calendar.current
+        let todayStart = cal.startOfDay(for: Date())
+        let todayKey = formatter.string(from: todayStart)
+        let todayWeekday = cal.component(.weekday, from: todayStart)
 
         let incomplete = tasks.filter { task in
-            if task.repeatType == .never {
+            if let scheduled = task.scheduledDate, cal.startOfDay(for: scheduled) > todayStart {
+                return false
+            }
+            if let endDate = task.endDate, cal.startOfDay(for: endDate) < todayStart {
+                return false
+            }
+            switch task.repeatType {
+            case .never:
                 return !task.isCompleted
-            } else {
-                return !(completions[task.id]?.contains(today) ?? false)
+            case .weekdays:
+                guard todayWeekday >= 2 && todayWeekday <= 6 else { return false }
+                return !(completions[task.id]?.contains(todayKey) ?? false)
+            case .weekends:
+                guard todayWeekday == 1 || todayWeekday == 7 else { return false }
+                return !(completions[task.id]?.contains(todayKey) ?? false)
+            case .weekly:
+                if let scheduled = task.scheduledDate,
+                   cal.component(.weekday, from: scheduled) != todayWeekday {
+                    return false
+                }
+                return !(completions[task.id]?.contains(todayKey) ?? false)
+            default:
+                return !(completions[task.id]?.contains(todayKey) ?? false)
             }
         }
 

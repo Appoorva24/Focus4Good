@@ -31,11 +31,6 @@ struct BraindumpWriteView: View {
     @State private var isAcceptingTranscript = false
     @State private var isPulsing = false
 
-    // AI Sort State
-    @State private var savedTextForSort = ""
-    @State private var savedTitleForSort: String?
-    @State private var showSortSheet = false
-
     private var hasText: Bool {
         !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
@@ -114,9 +109,6 @@ struct BraindumpWriteView: View {
             isAcceptingTranscript = false
             isCanvasActive = false
             speechRecognizer.cancelListening()
-        }
-        .sheet(isPresented: $showSortSheet) {
-            BraindumpSortSheet(entryText: savedTextForSort, entryTitle: savedTitleForSort)
         }
     }
 
@@ -473,26 +465,6 @@ struct BraindumpWriteView: View {
                     .font(.headline)
                     .foregroundStyle(Color.accentColor)
 
-                if !savedTextForSort.isEmpty {
-                    Button {
-                        showSortSheet = true
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: "sparkles")
-                            Text("Sort Thoughts")
-                        }
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 12)
-                        .background(
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                .fill(Color.accentColor.opacity(0.12))
-                        )
-                    }
-                    .buttonStyle(.plain)
-                }
-
                 Button {
                     showSavedPopup = false
                     dismiss()
@@ -560,10 +532,7 @@ struct BraindumpWriteView: View {
         let trimmedTitle = entryTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         let titleToSave: String? = trimmedTitle.isEmpty ? nil : trimmedTitle
         let drawingToSave: Data? = hasDrawing ? canvasData : nil
-        let currentUserId = userStore.currentUser?.id ?? DummyData.currentUser.id
-
-        savedTextForSort = trimmedText
-        savedTitleForSort = titleToSave
+        guard let currentUserId = userStore.currentUser?.id else { return }
 
         Task {
             await store.addBrainDumpEntry(

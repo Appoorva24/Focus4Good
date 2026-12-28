@@ -59,9 +59,9 @@ struct StreakDetailSheet: View {
         var labels: [String] = []
         // Starting from Monday
         let cal = Calendar(identifier: .gregorian)
-        let base = cal.date(from: DateComponents(year: 2024, month: 1, day: 1))! // Monday
+        let base = cal.date(from: DateComponents(year: 2024, month: 1, day: 1)) ?? Date()
         for i in 0..<7 {
-            let d = cal.date(byAdding: .day, value: i, to: base)!
+            let d = cal.date(byAdding: .day, value: i, to: base) ?? base
             labels.append(formatter.string(from: d))
         }
         return labels
@@ -76,7 +76,7 @@ struct StreakDetailSheet: View {
 
         var lastMonth = -1
         for i in 0..<totalDays {
-            let date = cal.date(byAdding: .day, value: -(totalDays - 1 - i), to: today)!
+            let date = cal.date(byAdding: .day, value: -(totalDays - 1 - i), to: today) ?? today
             let month = cal.component(.month, from: date)
             if month != lastMonth {
                 lastMonth = month
@@ -329,7 +329,7 @@ struct TasksCompletedDetailSheet: View {
         formatter.dateFormat = period == .weekly ? "EEE" : "d"
 
         return (0..<dayCount).reversed().map { offset in
-            let date = cal.date(byAdding: .day, value: -offset, to: today)!
+            let date = cal.date(byAdding: .day, value: -offset, to: today) ?? today
             let label = formatter.string(from: date)
             let completed = taskStore.tasks(for: date).filter {
                 taskStore.isTaskCompleted($0, on: date)
@@ -557,7 +557,7 @@ struct TimeSpentDetailSheet: View {
         let today = Date()
 
         return (0..<dayCount).reversed().map { offset in
-            let date = cal.date(byAdding: .day, value: -offset, to: today)!
+            let date = cal.date(byAdding: .day, value: -offset, to: today) ?? today
             let label = formatter.string(from: date)
             let key = keyFormatter.string(from: date)
             let focusForDay = dailyFocusMinutes[key] ?? 0
@@ -742,13 +742,14 @@ struct FocusPointsDetailSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     private var pointsForNextLevel: Int {
-        (currentLevel + 1) * 500
+        max(1, currentLevel) * 500
     }
 
     private var levelProgress: Double {
+        let floor = max(0, (currentLevel - 1) * 500)
         let needed = pointsForNextLevel
-        let inLevel = totalPoints - (currentLevel * 500)
-        return min(Double(max(inLevel, 0)) / Double(max(needed - currentLevel * 500, 1)), 1.0)
+        let inLevel = totalPoints - floor
+        return min(Double(max(inLevel, 0)) / Double(max(needed - floor, 1)), 1.0)
     }
 
     // Real points bar data from tracked daily points
@@ -763,7 +764,7 @@ struct FocusPointsDetailSheet: View {
         let today = Date()
 
         return (0..<dayCount).reversed().map { offset in
-            let date = cal.date(byAdding: .day, value: -offset, to: today)!
+            let date = cal.date(byAdding: .day, value: -offset, to: today) ?? today
             let label = formatter.string(from: date)
             let key = keyFormatter.string(from: date)
             let points = dailyPoints[key] ?? 0

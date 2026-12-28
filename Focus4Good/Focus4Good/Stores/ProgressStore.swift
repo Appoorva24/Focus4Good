@@ -11,7 +11,10 @@ class ProgressStore {
     var isLoading: Bool = false
     var errorMessage: String?
     
-    private let localDataKey = "saved_user_progress"
+    private var currentUserId: UUID?
+    private var localDataKey: String? {
+        currentUserId.map { "saved_user_progress_\($0.uuidString)" }
+    }
     
     // Computed properties — UNCHANGED
     var dailyProgress: UserProgress? {
@@ -27,11 +30,19 @@ class ProgressStore {
     static let shared = ProgressStore()
     private var client: SupabaseClient { SupabaseManager.shared.client }
     init() {
-        loadFromLocal()
+    }
+    
+    func configureForUser(_ userId: UUID) {
+        if currentUserId != userId {
+            currentUserId = userId
+            progressRecords = []
+            loadFromLocal()
+        }
     }
     
     // MARK: - Fetch from Supabase
     func fetchProgress(userId: UUID) async {
+        configureForUser(userId)
         isLoading = true
         do {
             let fetched: [UserProgress] = try await client
@@ -71,7 +82,15 @@ class ProgressStore {
             let start = periodStart(for: periodType)
             
             if let index = progressRecords.firstIndex(where: {
-                $0.periodType == periodType && Calendar.current.isDate($0.periodStart, inSameDayAs: start)
+                guard $0.periodType == periodType else { return false }
+                switch periodType {
+                case "weekly":
+                    return Calendar.current.isDate($0.periodStart, equalTo: start, toGranularity: .weekOfYear)
+                case "monthly":
+                    return Calendar.current.isDate($0.periodStart, equalTo: start, toGranularity: .month)
+                default:
+                    return Calendar.current.isDate($0.periodStart, inSameDayAs: start)
+                }
             }) {
                 // UPDATE existing record
                 mutation(&progressRecords[index])
@@ -139,12 +158,17 @@ class ProgressStore {
     
     // MARK: - Clear (called on sign-out)
     func clearData() {
+        if let key = localDataKey {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        currentUserId = nil
         progressRecords = []
-        UserDefaults.standard.removeObject(forKey: localDataKey)
+        UserDefaults.standard.removeObject(forKey: "saved_user_progress")
     }
     
     // MARK: - Local Persistence
     private func saveToLocal() {
+        guard let localDataKey else { return }
         do {
             let data = try JSONEncoder().encode(progressRecords)
             UserDefaults.standard.set(data, forKey: localDataKey)
@@ -154,7 +178,8 @@ class ProgressStore {
     }
 
     private func loadFromLocal() {
-        guard let data = UserDefaults.standard.data(forKey: localDataKey) else { return }
+        guard let localDataKey,
+              let data = UserDefaults.standard.data(forKey: localDataKey) else { return }
         do {
             let records = try JSONDecoder().decode([UserProgress].self, from: data)
             self.progressRecords = records

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import PencilKit
 
@@ -76,12 +77,10 @@ struct AsmrSound: Identifiable, Codable, Hashable {
         self.durationSeconds = durationSeconds
     }
 
-    /// Produces the same UUID for the same name on every launch.
+    /// Produces the same collision-resistant UUID for the same name on every launch.
     private static func stableId(for name: String) -> UUID {
-        var bytes = [UInt8](repeating: 0, count: 16)
-        for (i, byte) in name.utf8.enumerated() {
-            bytes[i % 16] = bytes[i % 16] &+ byte
-        }
+        let digest = Array(SHA256.hash(data: Data(name.utf8)))
+        var bytes = Array(digest.prefix(16))
         // Mark as UUID v5 (name-based) for spec correctness
         bytes[6] = (bytes[6] & 0x0F) | 0x50
         bytes[8] = (bytes[8] & 0x3F) | 0x80

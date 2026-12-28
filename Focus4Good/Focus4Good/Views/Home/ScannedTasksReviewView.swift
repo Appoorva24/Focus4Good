@@ -158,7 +158,10 @@ struct ScannedTasksReviewView: View {
         let drafts = selectedTasks
         guard !drafts.isEmpty else { return }
 
-        let userId = userStore.currentUser?.id ?? DummyData.currentUser.id
+        guard let userId = userStore.currentUser?.id else {
+            saveError = "Please sign in to save scanned tasks."
+            return
+        }
         isSaving = true
         saveError = nil
         taskStore.errorMessage = nil

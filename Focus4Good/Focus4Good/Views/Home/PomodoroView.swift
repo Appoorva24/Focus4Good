@@ -2,6 +2,7 @@ import SwiftUI
 
 struct PomodoroView: View {
     let task: UserTask
+    let targetDate: Date
     @Environment(TaskStore.self)       private var taskStore
     @Environment(UserStore.self)       private var userStore
     @Environment(ProgressStore.self)   private var progressStore
@@ -45,8 +46,9 @@ struct PomodoroView: View {
     private let pointsPerSession = 20
     private let pointsOnCompletion = 50
 
-    init(task: UserTask) {
+    init(task: UserTask, targetDate: Date = Date()) {
         self.task = task
+        self.targetDate = targetDate
         let duration = task.estimatedDuration ?? 25
         self.totalSessions = max(1, Int(ceil(Double(duration) / 25.0)))
         
@@ -464,7 +466,8 @@ struct PomodoroView: View {
 
     private func handleSessionEnd() {
         timer?.invalidate()
-        totalFocusMinutes += (sessionDuration / 60)
+        let sessionMinutes = sessionDuration / 60
+        totalFocusMinutes += sessionMinutes
 
         if currentSession >= totalSessions {
             // All sessions done — award task completion bonus (+50)
@@ -472,13 +475,16 @@ struct PomodoroView: View {
                 sessionComplete = true
                 return
             }
+            let isSavedTask = taskStore.tasks.contains { $0.id == task.id }
             Task {
-                // Mark task complete
-                await taskStore.toggleCompletion(for: task)
+                // Mark saved task complete on the targeted date (skip unsaved Quick Focus tasks)
+                if isSavedTask && !taskStore.isTaskCompleted(task, on: targetDate) {
+                    await taskStore.toggleCompletion(for: task, on: targetDate)
+                }
                 // Award completion bonus points
                 await userStore.updateFocusPoints(by: pointsOnCompletion)
-                // Record focus time and points in ProgressStore
-                await progressStore.addFocusTime(minutes: totalFocusMinutes, userId: userId)
+                // Record this session's focus minutes and completion points
+                await progressStore.addFocusTime(minutes: sessionMinutes, userId: userId)
                 await progressStore.addPointsEarned(points: pointsOnCompletion, userId: userId)
             }
             sessionComplete = true
@@ -487,6 +493,7 @@ struct PomodoroView: View {
             if let userId = userStore.currentUser?.id {
                 Task {
                     await userStore.updateFocusPoints(by: pointsPerSession)
+                    await progressStore.addFocusTime(minutes: sessionMinutes, userId: userId)
                     await progressStore.addPointsEarned(points: pointsPerSession, userId: userId)
                 }
             }
@@ -792,9 +799,8 @@ private struct DistractionBinSheet: View {
 
     private func saveToBrainDump() {
         let content = trimmedText
-        guard !content.isEmpty, !isSaving else { return }
+        guard !content.isEmpty, !isSaving, let userId = userStore.currentUser?.id else { return }
 
-        let userId = userStore.currentUser?.id ?? DummyData.currentUser.id
         isSaving = true
 
         Task {
