@@ -27,7 +27,19 @@ final class AuthManager: ObservableObject {
         errorMessage = nil
         switch result {
         case .failure(let error):
-            if (error as? ASAuthorizationError)?.code == .canceled { return }
+            if let authError = error as? ASAuthorizationError {
+                switch authError.code {
+                case .canceled:
+                    return
+                case .unknown:
+                    errorMessage = "Apple Sign-In could not be completed on this device. Please ensure you are signed into an Apple Account in Settings and that Sign in with Apple is enabled for this app's signing profile."
+                    return
+                case .notHandled, .failed, .invalidResponse, .notInteractive, .matchedExcludedCredential, .credentialImport, .credentialExport, .preferSignInWithApple, .deviceNotConfiguredForPasskeyCreation:
+                    break
+                @unknown default:
+                    break
+                }
+            }
             errorMessage = UserStore.shared.mapFriendlyError(error)
         case .success(let auth):
             guard let credential = auth.credential as? ASAuthorizationAppleIDCredential,
@@ -50,7 +62,8 @@ final class AuthManager: ObservableObject {
                 let fullName = credential.fullName.map { formatter.string(from: $0) }
                 await UserStore.shared.completeExternalSignIn(
                     userId: session.user.id,
-                    fullName: fullName
+                    fullName: fullName,
+                    email: credential.email
                 )
             } catch {
                 errorMessage = UserStore.shared.mapFriendlyError(error)

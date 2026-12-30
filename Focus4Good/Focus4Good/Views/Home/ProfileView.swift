@@ -13,11 +13,7 @@ struct ProfileView: View {
     @State private var showTimezoneAlert = false
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
     @State private var profileImage: UIImage? = nil
-    @State private var showBadges = false
     @State private var showPhotoError = false
-    @State private var showDeleteAccountAlert = false
-    @State private var isDeletingAccount = false
-    @State private var deleteAccountError: String?
 
     private var userName: String { userStore.currentUser?.fullName ?? "User" }
     private var userEmail: String { userStore.currentUser?.email ?? "" }
@@ -96,48 +92,31 @@ struct ProfileView: View {
 
                     // Impact Dashboard
                     Section {
-                        VStack(spacing: 16) {
-                            HStack(spacing: 12) {
-                                impactStat(
-                                    icon: "heart.fill",
-                                    value: "\(userStore.totalPointsDonated)",
-                                    label: "Pts Donated",
-                                    color: AppTheme.rose
-                                )
-                                impactStat(
-                                    icon: "gift.fill",
-                                    value: "\(userStore.donationHistory.count)",
-                                    label: "Donations",
-                                    color: AppTheme.orange
-                                )
-                            }
-                            HStack(spacing: 12) {
-                                impactStat(
-                                    icon: "star.fill",
-                                    value: "\(userStore.currentUser?.focusPoints ?? 0)",
-                                    label: "Focus Pts",
-                                    color: Color(hex: "F59E0B")
-                                )
-                                impactStat(
-                                    icon: "flame.fill",
-                                    value: "\(userStore.currentUser?.bestStreak ?? 0)",
-                                    label: "Best Streak",
-                                    color: AppTheme.sage
-                                )
-                            }
+                        HStack(spacing: 12) {
+                            impactStat(
+                                icon: "star.fill",
+                                value: "\(userStore.currentUser?.focusPoints ?? 0)",
+                                label: "Focus Pts",
+                                color: Color(hex: "F59E0B")
+                            )
+                            impactStat(
+                                icon: "flame.fill",
+                                value: "\(userStore.currentUser?.bestStreak ?? 0)",
+                                label: "Best Streak",
+                                color: AppTheme.sage
+                            )
                         }
-                        .padding(.vertical, 4)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.vertical, 2)
                     } header: { Text("Your Impact").foregroundStyle(AppTheme.warmTextPrimary).textCase(nil) }
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
 
                     // Profile Section
                     Section {
                         settingsRow(icon: "person.text.rectangle.fill", label: "Edit Profile", color: AppTheme.orange) {
                             showEditProfile = true
-                        }
-                        settingsRow(icon: "medal.fill", label: "My Badges", color: AppTheme.sage) {
-                            showBadges = true
                         }
                     } header: { Text("Profile").foregroundStyle(AppTheme.warmTextPrimary).textCase(nil) }
                     .listRowBackground(AppTheme.cardBg)
@@ -150,11 +129,25 @@ struct ProfileView: View {
                         settingsRow(icon: "globe.americas.fill", label: "Timezone", color: AppTheme.sky) {
                             showTimezoneAlert = true
                         }
-                        // App Settings Section continues
                     } header: { Text("App Settings").foregroundStyle(AppTheme.warmTextPrimary).textCase(nil) }
                     .listRowBackground(AppTheme.cardBg)
 
-                    // Sign Out & Delete Account
+                    // Privacy & Permissions Section (existing working in-app views)
+                    Section {
+                        NavigationLink {
+                            DataPrivacyView()
+                        } label: {
+                            navigationRowLabel(icon: "lock.shield.fill", label: "Data & Privacy", color: AppTheme.sage)
+                        }
+                        NavigationLink {
+                            PermissionsView()
+                        } label: {
+                            navigationRowLabel(icon: "checkmark.shield.fill", label: "Permissions", color: AppTheme.orange)
+                        }
+                    } header: { Text("Privacy").foregroundStyle(AppTheme.warmTextPrimary).textCase(nil) }
+                    .listRowBackground(AppTheme.cardBg)
+
+                    // Sign Out
                     Section {
                         Button(role: .destructive) {
                             showSignOutAlert = true
@@ -176,31 +169,6 @@ struct ProfileView: View {
                             }
                             .padding(.vertical, 2)
                         }
-
-                        Button(role: .destructive) {
-                            showDeleteAccountAlert = true
-                        } label: {
-                            HStack(spacing: 14) {
-                                ZStack {
-                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                        .fill(AppTheme.destructive.opacity(0.12))
-                                        .frame(width: 32, height: 32)
-                                    Image(systemName: "trash.fill")
-                                        .font(.system(size: 14, weight: .semibold))
-                                        .foregroundStyle(AppTheme.destructive)
-                                }
-
-                                Text(isDeletingAccount ? "Deleting Account..." : "Delete Account")
-                                    .font(.body)
-                                    .foregroundStyle(AppTheme.destructive)
-                                Spacer()
-                                if isDeletingAccount {
-                                    ProgressView()
-                                }
-                            }
-                            .padding(.vertical, 2)
-                        }
-                        .disabled(isDeletingAccount)
                     }
                     .listRowBackground(AppTheme.cardBg)
                 }
@@ -272,31 +240,6 @@ struct ProfileView: View {
         } message: {
             Text("Are you sure you want to sign out?")
         }
-        .alert("Delete Account", isPresented: $showDeleteAccountAlert) {
-            Button("Cancel", role: .cancel) {}
-            Button("Delete Permanently", role: .destructive) {
-                Task {
-                    isDeletingAccount = true
-                    let ok = await userStore.deleteAccount()
-                    isDeletingAccount = false
-                    if ok {
-                        dismiss()
-                    } else {
-                        deleteAccountError = userStore.errorMessage ?? "Could not delete your account. Please try again."
-                    }
-                }
-            }
-        } message: {
-            Text("This will permanently delete your account and all associated data. This action cannot be undone.")
-        }
-        .alert("Delete Account Failed", isPresented: .init(
-            get: { deleteAccountError != nil },
-            set: { if !$0 { deleteAccountError = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(deleteAccountError ?? "")
-        }
         .alert("Notifications", isPresented: $showNotificationsAlert) {
             Button("Open Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) {
@@ -311,16 +254,28 @@ struct ProfileView: View {
         .sheet(isPresented: $showEditProfile) {
             EditProfileView()
         }
-        .sheet(isPresented: $showBadges) {
-            BadgesView()
-                .presentationDetents([.large])
-                .presentationDragIndicator(.visible)
-        }
         .onChange(of: userStore.isAuthenticated) { _, isAuth in
             if !isAuth {
                 dismiss()
             }
         }
+    }
+
+    private func navigationRowLabel(icon: String, label: String, color: Color) -> some View {
+        HStack(spacing: 14) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(color)
+                    .frame(width: 32, height: 32)
+                Image(systemName: icon)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            Text(label)
+                .font(.body)
+                .foregroundStyle(AppTheme.warmTextPrimary)
+        }
+        .padding(.vertical, 2)
     }
 
     private func settingsRow(icon: String, label: String, color: Color, action: @escaping () -> Void) -> some View {
@@ -356,31 +311,37 @@ struct ProfileView: View {
     private func impactStat(icon: String, value: String, label: String, color: Color) -> some View {
         HStack(spacing: 12) {
             ZStack {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(color.opacity(0.12))
-                    .frame(width: 40, height: 40)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(color.opacity(0.14))
+                    .frame(width: 44, height: 44)
                 Image(systemName: icon)
-                    .font(.system(size: 16, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(color)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(value)
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
+                    .font(.system(size: 22, weight: .bold, design: .rounded))
                     .foregroundStyle(AppTheme.warmTextPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                 Text(label)
-                    .font(.caption)
+                    .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(AppTheme.warmTextSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
             }
-            Spacer()
+            Spacer(minLength: 0)
         }
-        .padding(14)
-        .background(.ultraThinMaterial)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 14)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
+        .background(AppTheme.cardBg)
+        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(AppTheme.orange.opacity(0.12), lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(0.06), radius: 8, x: 0, y: 3)
+        .shadow(color: AppTheme.orange.opacity(0.08), radius: 8, x: 0, y: 4)
     }
 }
 

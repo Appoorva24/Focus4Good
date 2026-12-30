@@ -461,19 +461,29 @@ class TaskStore {
     }
     
     // MARK: - Toggle Completion (legacy — non-repeating tasks)
-    func toggleCompletion(for task: UserTask) async {
+    func toggleCompletion(for task: UserTask, awardPoints: Bool = true) async {
         // For repeating tasks, use the per-day version with today's date
         if task.repeatType != .never {
-            await toggleCompletion(for: task, on: Date())
+            await toggleCompletion(for: task, on: Date(), awardPoints: awardPoints)
             return
         }
         var updated = task
         updated.isCompleted.toggle()
         await updateTask(updated)
-        if updated.isCompleted, let userId = UserStore.shared.currentUser?.id {
-            await ProgressStore.shared.incrementTasksCompleted(userId: userId)
-            await ProgressStore.shared.addPointsEarned(points: 10, userId: userId)
-            await UserStore.shared.updateFocusPoints(by: 10)
+        if let userId = UserStore.shared.currentUser?.id {
+            if updated.isCompleted {
+                await ProgressStore.shared.incrementTasksCompleted(userId: userId)
+                if awardPoints {
+                    await ProgressStore.shared.addPointsEarned(points: 10, userId: userId)
+                    await UserStore.shared.updateFocusPoints(by: 10)
+                }
+            } else {
+                await ProgressStore.shared.decrementTasksCompleted(userId: userId)
+                if awardPoints {
+                    await ProgressStore.shared.addPointsEarned(points: -10, userId: userId)
+                    await UserStore.shared.updateFocusPoints(by: -10)
+                }
+            }
         }
     }
     
@@ -492,10 +502,10 @@ class TaskStore {
     
     /// Toggle completion for a task on a specific date.
     /// For repeating tasks, inserts/deletes from `task_completions` table.
-    /// For non-repeating tasks, falls back to the old toggle.
-    func toggleCompletion(for task: UserTask, on date: Date) async {
+    /// For non-repeating tasks, falls back to the non-repeating toggle.
+    func toggleCompletion(for task: UserTask, on date: Date, awardPoints: Bool = true) async {
         if task.repeatType == .never {
-            await toggleCompletion(for: task)
+            await toggleCompletion(for: task, awardPoints: awardPoints)
             return
         }
         
@@ -507,6 +517,14 @@ class TaskStore {
             taskCompletions[task.id]?.remove(dateKey)
             saveTasksLocally()
             print("✅ Removed completion locally for \(task.title) on \(dateKey)")
+            
+            if let userId = UserStore.shared.currentUser?.id {
+                await ProgressStore.shared.decrementTasksCompleted(userId: userId)
+                if awardPoints {
+                    await ProgressStore.shared.addPointsEarned(points: -10, userId: userId)
+                    await UserStore.shared.updateFocusPoints(by: -10)
+                }
+            }
             
             do {
                 try await client
@@ -530,8 +548,10 @@ class TaskStore {
             // Increment progress
             if let userId = UserStore.shared.currentUser?.id {
                 await ProgressStore.shared.incrementTasksCompleted(userId: userId)
-                await ProgressStore.shared.addPointsEarned(points: 10, userId: userId)
-                await UserStore.shared.updateFocusPoints(by: 10)
+                if awardPoints {
+                    await ProgressStore.shared.addPointsEarned(points: 10, userId: userId)
+                    await UserStore.shared.updateFocusPoints(by: 10)
+                }
             }
             
             do {

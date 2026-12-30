@@ -477,11 +477,11 @@ struct PomodoroView: View {
             }
             let isSavedTask = taskStore.tasks.contains { $0.id == task.id }
             Task {
-                // Mark saved task complete on the targeted date (skip unsaved Quick Focus tasks)
+                // Mark saved task complete on the targeted date without double-awarding the +10 checkbox bonus
                 if isSavedTask && !taskStore.isTaskCompleted(task, on: targetDate) {
-                    await taskStore.toggleCompletion(for: task, on: targetDate)
+                    await taskStore.toggleCompletion(for: task, on: targetDate, awardPoints: false)
                 }
-                // Award completion bonus points
+                // Award full Pomodoro completion points (50)
                 await userStore.updateFocusPoints(by: pointsOnCompletion)
                 // Record this session's focus minutes and completion points
                 await progressStore.addFocusTime(minutes: sessionMinutes, userId: userId)

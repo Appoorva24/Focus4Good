@@ -63,17 +63,21 @@ class ProgressStore {
     func incrementTasksCompleted(userId: UUID) async {
         await upsertProgress(userId: userId) { $0.tasksCompleted += 1 }
     }
+
+    func decrementTasksCompleted(userId: UUID) async {
+        await upsertProgress(userId: userId) { $0.tasksCompleted = max(0, $0.tasksCompleted - 1) }
+    }
     
     func addFocusTime(minutes: Int, userId: UUID) async {
-        await upsertProgress(userId: userId) { $0.focusTimeMinutes += minutes }
+        await upsertProgress(userId: userId) { $0.focusTimeMinutes = max(0, $0.focusTimeMinutes + minutes) }
     }
     
     func addCalmCentreTime(minutes: Int, userId: UUID) async {
-        await upsertProgress(userId: userId) { $0.calmCentreMinutes += minutes }
+        await upsertProgress(userId: userId) { $0.calmCentreMinutes = max(0, $0.calmCentreMinutes + minutes) }
     }
     
     func addPointsEarned(points: Int, userId: UUID) async {
-        await upsertProgress(userId: userId) { $0.focusPointsEarned += points }
+        await upsertProgress(userId: userId) { $0.focusPointsEarned = max(0, $0.focusPointsEarned + points) }
     }
     
     // MARK: - Upsert (Create or Update)
