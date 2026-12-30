@@ -14,6 +14,9 @@ struct ProfileView: View {
     @State private var selectedPhotoItem: PhotosPickerItem? = nil
     @State private var profileImage: UIImage? = nil
     @State private var showPhotoError = false
+    @State private var showDeleteAccountAlert = false
+    @State private var isDeletingAccount = false
+    @State private var deleteAccountError: String?
 
     private var userName: String { userStore.currentUser?.fullName ?? "User" }
     private var userEmail: String { userStore.currentUser?.email ?? "" }
@@ -147,7 +150,7 @@ struct ProfileView: View {
                     } header: { Text("Privacy").foregroundStyle(AppTheme.warmTextPrimary).textCase(nil) }
                     .listRowBackground(AppTheme.cardBg)
 
-                    // Sign Out
+                    // Sign Out & Delete Account
                     Section {
                         Button(role: .destructive) {
                             showSignOutAlert = true
@@ -169,6 +172,32 @@ struct ProfileView: View {
                             }
                             .padding(.vertical, 2)
                         }
+                        .disabled(isDeletingAccount)
+
+                        Button(role: .destructive) {
+                            showDeleteAccountAlert = true
+                        } label: {
+                            HStack(spacing: 14) {
+                                ZStack {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(AppTheme.destructive.opacity(0.12))
+                                        .frame(width: 32, height: 32)
+                                    Image(systemName: "trash.fill")
+                                        .font(.system(size: 14, weight: .semibold))
+                                        .foregroundStyle(AppTheme.destructive)
+                                }
+
+                                Text(isDeletingAccount ? "Deleting Account..." : "Delete Account")
+                                    .font(.body)
+                                    .foregroundStyle(AppTheme.destructive)
+                                Spacer()
+                                if isDeletingAccount {
+                                    ProgressView()
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .disabled(isDeletingAccount)
                     }
                     .listRowBackground(AppTheme.cardBg)
                 }
@@ -239,6 +268,31 @@ struct ProfileView: View {
             }
         } message: {
             Text("Are you sure you want to sign out?")
+        }
+        .alert("Delete Account", isPresented: $showDeleteAccountAlert) {
+            Button("Cancel", role: .cancel) {}
+            Button("Delete Permanently", role: .destructive) {
+                Task {
+                    isDeletingAccount = true
+                    let ok = await userStore.deleteAccount()
+                    isDeletingAccount = false
+                    if ok {
+                        dismiss()
+                    } else {
+                        deleteAccountError = userStore.errorMessage ?? "Could not delete your account. Please try again."
+                    }
+                }
+            }
+        } message: {
+            Text("This will permanently delete your account and all associated data. This action cannot be undone.")
+        }
+        .alert("Delete Account Failed", isPresented: .init(
+            get: { deleteAccountError != nil },
+            set: { if !$0 { deleteAccountError = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteAccountError ?? "")
         }
         .alert("Notifications", isPresented: $showNotificationsAlert) {
             Button("Open Settings") {

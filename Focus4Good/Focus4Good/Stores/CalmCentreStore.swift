@@ -139,7 +139,7 @@ class CalmCentreStore {
         defer { isLoading = false }
         do {
             let fetched: [UserFavouriteAsmrSound] = try await SupabaseManager.shared.client
-                .from("user_favourite_asmr_sounds")
+                .from("asmr_favourites")
                 .select()
                 .eq("user_id", value: userId.uuidString)
                 .execute()
@@ -275,7 +275,7 @@ class CalmCentreStore {
             }
             Task {
                 do {
-                    try await SupabaseManager.shared.client.from("user_favourite_asmr_sounds")
+                    try await SupabaseManager.shared.client.from("asmr_favourites")
                         .delete()
                         .eq("user_id", value: userId.uuidString)
                         .eq("sound_id", value: soundId.uuidString)
@@ -293,7 +293,7 @@ class CalmCentreStore {
             let fav = UserFavouriteAsmrSound(userId: userId, soundId: soundId, savedAt: Date())
             Task {
                 do {
-                    try await SupabaseManager.shared.client.from("user_favourite_asmr_sounds").insert(fav).execute()
+                    try await SupabaseManager.shared.client.from("asmr_favourites").insert(fav).execute()
                 } catch {
                     errorMessage = error.localizedDescription
                     print("Insert error: \(error)")

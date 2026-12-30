@@ -393,9 +393,17 @@ class UserStore {
             UserDefaults.standard.removeObject(forKey: "user_focus_points_\(suffix)")
             UserDefaults.standard.removeObject(forKey: "user_current_streak_\(suffix)")
             UserDefaults.standard.removeObject(forKey: "user_best_streak_\(suffix)")
+            UserDefaults.standard.removeObject(forKey: "profileImage_\(suffix)")
+            UserDefaults.standard.removeObject(forKey: "totalPointsDonated_\(suffix)")
+            UserDefaults.standard.removeObject(forKey: "donationHistory_\(suffix)")
         }
         // Cancel pending notifications
         NotificationManager.shared.cancelAllNotifications()
+    }
+
+    private struct DeleteAccountResponse: Decodable {
+        let success: Bool
+        let error: String?
     }
 
     /// Permanently deletes the signed-in user's account via the server-side `delete-account` Edge Function.
@@ -405,12 +413,17 @@ class UserStore {
         defer { isLoading = false }
         do {
             let session = try await client.auth.session
-            try await client.functions.invoke(
+            let response: DeleteAccountResponse = try await client.functions.invoke(
                 "delete-account",
                 options: .init(headers: ["Authorization": "Bearer \(session.accessToken)"])
             )
+            guard response.success else {
+                errorMessage = response.error ?? "Could not delete your account. Please try again."
+                return false
+            }
+            // Clear local keychain session without calling remote logout on the deleted user.
+            try? await client.auth.signOut(scope: .local)
             handleRemoteSignOut()
-            try? await client.auth.signOut()
             return true
         } catch {
             errorMessage = mapFriendlyError(error)
