@@ -378,6 +378,7 @@ class TaskStore {
         let scheduledTime: String?
         let repeatType: UserTask.RepeatType
         let priority: UserTask.Priority
+        let difficulty: UserTask.Difficulty
         let isCompleted: Bool
         let estimatedDuration: Int?
 
@@ -389,6 +390,7 @@ class TaskStore {
             case scheduledTime = "scheduled_time"
             case repeatType = "repeat_type"
             case priority
+            case difficulty
             case isCompleted = "is_completed"
             case estimatedDuration = "estimated_duration"
         }
@@ -401,6 +403,7 @@ class TaskStore {
             self.scheduledTime = task.scheduledTime.map { SupabaseDateCoding.encodeTimeOnly($0) }
             self.repeatType = task.repeatType
             self.priority = task.priority
+            self.difficulty = task.difficulty
             self.isCompleted = task.isCompleted
             self.estimatedDuration = task.estimatedDuration
         }
@@ -414,6 +417,7 @@ class TaskStore {
             try c.encode(scheduledTime, forKey: .scheduledTime)
             try c.encode(repeatType, forKey: .repeatType)
             try c.encode(priority, forKey: .priority)
+            try c.encode(difficulty, forKey: .difficulty)
             try c.encode(isCompleted, forKey: .isCompleted)
             try c.encode(estimatedDuration, forKey: .estimatedDuration)
         }
